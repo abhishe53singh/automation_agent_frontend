@@ -12,6 +12,12 @@ export const userSchema = z.object({
   username: z.string(),
   email: z.string().email(),
   is_active: z.boolean(),
+  /** "platform" = admin-managed registry; "personal" = the user's own providers/models. */
+  model_source: z.enum(["platform", "personal"]).default("platform"),
+  /** User type. */
+  role: z.enum(["USER", "ADMIN"]).default("USER"),
+  /** Effective admin rights: manage platform models, see the admin dashboard. */
+  is_admin: z.boolean().default(false),
 });
 export type User = z.infer<typeof userSchema>;
 

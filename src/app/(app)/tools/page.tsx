@@ -2,6 +2,7 @@
 
 import {
   BarChart3,
+  Camera,
   Mail,
   MessageCircle,
   PenLine,
@@ -10,7 +11,11 @@ import {
   Video,
 } from "lucide-react";
 import { ToolCard } from "@/modules/email/components/ToolCard";
-import { useEmailSidebarEnabled } from "@/app/(app)/_lib/tool-sidebar";
+import {
+  useEmailSidebarEnabled,
+  useInstagramSidebarEnabled,
+  useWhatsAppSidebarEnabled,
+} from "@/app/(app)/_lib/tool-sidebar";
 
 const TOOLS = [
   {
@@ -52,9 +57,21 @@ const TOOLS = [
     description:
       "Let AI answer your customers on WhatsApp Business — instant replies to enquiries, FAQs, orders and bookings, trained on your business knowledge, with hand-off to your team when needed.",
     icon: <MessageCircle className="h-6 w-6" />,
-    status: "coming_soon" as const,
-    badgeText: "Coming Soon",
-    hasSwitch: false,
+    status: "active" as const,
+    href: "/tools/whatsapp",
+    badgeText: "Early Access",
+    hasSwitch: true,
+  },
+  {
+    id: "instagram_automator",
+    title: "Instagram Automator",
+    description:
+      "Connect your Instagram Business or Creator profile through its Facebook Page — AI replies to your DMs with hand-off to you, and posts scheduled with AI captions.",
+    icon: <Camera className="h-6 w-6" />,
+    status: "active" as const,
+    href: "/tools/instagram",
+    badgeText: "Early Access",
+    hasSwitch: true,
   },
   {
     id: "report_analyser",
@@ -80,6 +97,13 @@ const TOOLS = [
 
 export default function ToolsPage() {
   const [emailSidebarEnabled, setEmailSidebarEnabled] = useEmailSidebarEnabled();
+  const [whatsAppSidebarEnabled, setWhatsAppSidebarEnabled] = useWhatsAppSidebarEnabled();
+  const [instagramSidebarEnabled, setInstagramSidebarEnabled] = useInstagramSidebarEnabled();
+  const switches: Record<string, [boolean, (v: boolean) => void]> = {
+    email_marketing: [emailSidebarEnabled, setEmailSidebarEnabled],
+    whatsapp_automator: [whatsAppSidebarEnabled, setWhatsAppSidebarEnabled],
+    instagram_automator: [instagramSidebarEnabled, setInstagramSidebarEnabled],
+  };
 
   return (
     <div className="flex-1 space-y-6 p-6 md:p-8">
@@ -110,8 +134,8 @@ export default function ToolsPage() {
             href={tool.href}
             badgeText={tool.badgeText}
             showSwitch={tool.hasSwitch}
-            switchChecked={tool.id === "email_marketing" ? emailSidebarEnabled : false}
-            onSwitchChange={tool.id === "email_marketing" ? setEmailSidebarEnabled : undefined}
+            switchChecked={switches[tool.id]?.[0] ?? false}
+            onSwitchChange={switches[tool.id]?.[1]}
           />
         ))}
       </div>

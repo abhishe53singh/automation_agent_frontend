@@ -10,7 +10,7 @@ import {
 import * as React from "react";
 import { toast } from "sonner";
 
-import { ApiError } from "@/shared/lib/api";
+import { ApiError, isSessionRedirectPending } from "@/shared/lib/api";
 
 /**
  * TanStack Query provider (.agent/phase_2.txt item 15).
@@ -57,15 +57,30 @@ export function QueryProvider({ children }: { children: React.ReactNode }) {
       new QueryClient({
         defaultOptions,
         queryCache: new QueryCache({
-          onError: (error) => toast.error(toMessage(error)),
+          onError: (error, query) => {
+            if (!redirectsInstead(error, query.meta)) toast.error(toMessage(error));
+          },
         }),
         mutationCache: new MutationCache({
-          onError: (error) => toast.error(toMessage(error)),
+          onError: (error, _variables, _context, mutation) => {
+            if (!redirectsInstead(error, mutation.meta)) toast.error(toMessage(error));
+          },
         }),
       }),
   );
 
   return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+}
+
+/**
+ * `meta: { redirectOnDenied: true }` marks a query whose 401/403 is answered
+ * with a redirect (login / home) by its screen, so no error toast is shown.
+ */
+function redirectsInstead(error: unknown, meta: Record<string, unknown> | undefined): boolean {
+  // A lost session is already being logged out and sent to /login: no toast.
+  if (error instanceof ApiError && error.code === "unauthorized" && isSessionRedirectPending()) return true;
+  if (!meta?.redirectOnDenied || !(error instanceof ApiError)) return false;
+  return error.code === "unauthorized" || error.code === "forbidden";
 }
 
 function toMessage(error: unknown): string {

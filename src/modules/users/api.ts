@@ -35,6 +35,20 @@ export function getMe(signal?: AbortSignal): Promise<User> {
   );
 }
 
+export type ModelSource = User["model_source"];
+
+/** PATCH /api/users/me — the caller's own settings. */
+export function updateMe(
+  input: { model_source?: ModelSource; last_n_chat_messages?: number | null },
+  signal?: AbortSignal,
+): Promise<User> {
+  return apiJson(
+    "/api/users/me",
+    { method: "PATCH", body: input, signal, timeoutMs: TIMEOUTS.mutation },
+    (value) => parseWith(userSchema, value, "PATCH /api/users/me"),
+  );
+}
+
 /**
  * PATCH /api/users/{userId}/status — upstream #10, admin only.
  *

@@ -1,7 +1,7 @@
 import { getServerEnv } from "@/config/env";
 import { HttpError, codeForUpstreamStatus, messageFromUpstream } from "./errors";
-import { refreshTokens, readCookie } from "./upstream";
-import { ACCESS_COOKIE, clearSessionCookies, upstreamBaseUrl } from "./session";
+import { endSession, readCookie, refreshSession } from "./upstream";
+import { ACCESS_COOKIE, upstreamBaseUrl } from "./session";
 
 /**
  * Raw streaming proxy for server-sent events (.agent/phase_4.txt item 29).
@@ -40,28 +40,17 @@ export async function openUpstreamStream(options: UpstreamStreamOptions): Promis
       redirect: "follow",
     });
 
-  let accessToken = await readCookie(ACCESS_COOKIE);
-  if (!accessToken) {
-    if (!(await refreshTokens())) throw new HttpError("unauthorized", 401, "Not signed in.");
-    accessToken = await readCookie(ACCESS_COOKIE);
-    if (!accessToken) throw new HttpError("unauthorized", 401, "Not signed in.");
-  }
+  let accessToken = (await readCookie(ACCESS_COOKIE)) ?? (await refreshSession());
 
   let response = await safeStream(send, accessToken);
-
   if (response.status !== 401) return assertStreamOk(response);
 
-  // Rotate once, then retry — a stream must not start on a dead token.
-  if (await refreshTokens()) {
-    const rotated = await readCookie(ACCESS_COOKIE);
-    if (rotated) {
-      response = await safeStream(send, rotated);
-      if (response.status !== 401) return assertStreamOk(response);
-    }
-  }
+  // Rotate once, then retry: never start on a dead token.
+  accessToken = await refreshSession();
+  response = await safeStream(send, accessToken);
+  if (response.status !== 401) return assertStreamOk(response);
 
-  await clearSessionCookies();
-  throw new HttpError("unauthorized", 401, "Your session has expired. Please sign in again.");
+  return endSession();
 }
 
 async function safeStream(send: (token: string) => Promise<Response>, token: string) {

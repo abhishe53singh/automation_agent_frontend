@@ -14,6 +14,7 @@ import {
   listEmbedConversations,
   listEmbedWidgets,
   rotateEmbedWidgetKey,
+  rotateEmbedWidgetSecret,
   updateEmbedWidget,
 } from "./api";
 import type { EmbedWidget, EmbedWidgetCreate, EmbedWidgetUpdate } from "./schemas";
@@ -85,6 +86,19 @@ export function useRotateEmbedWidgetKey() {
       toast.success("Key rotated. Update the snippet on your website.");
     },
     onError: (err) => toast.error(messageFor(err, "Failed to rotate key.")),
+  });
+}
+
+/** Generates (or replaces) the secret; `data.secret` is shown once by the caller. */
+export function useRotateEmbedWidgetSecret() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => rotateEmbedWidgetSecret(id),
+    onSuccess: (_secret, id) => {
+      void qc.invalidateQueries({ queryKey: embedKeys.detail(id) });
+      void qc.invalidateQueries({ queryKey: ["embed-widgets", "list"] });
+    },
+    onError: (err) => toast.error(messageFor(err, "Failed to generate the secret.")),
   });
 }
 

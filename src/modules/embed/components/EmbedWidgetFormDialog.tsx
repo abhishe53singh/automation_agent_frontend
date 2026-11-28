@@ -9,7 +9,9 @@ import { Badge, Button, Dialog, Input, Switch, Textarea } from "@/shared/ui";
 
 import { useCreateEmbedWidget, useUpdateEmbedWidget } from "../hooks";
 import {
+  CONVERSATION_MINUTES,
   HEX_COLOR_RE,
+  START_TOKEN_MINUTES,
   embedWidgetCreateSchema,
   type EmbedWidget,
   type EmbedWidgetCreate,
@@ -28,6 +30,16 @@ export interface WidgetFormValues {
   system_prompt: string;
   accent_color: string;
   is_active: boolean;
+  require_server_token: boolean;
+  /** Minutes, as typed (validated on submit). */
+  start_token_minutes: string;
+  conversation_minutes: string;
+}
+
+/** Whole minutes from the input, as seconds (NaN when not a whole number). */
+function toSeconds(minutes: string): number {
+  const n = Number(minutes.trim());
+  return Number.isInteger(n) ? n * 60 : Number.NaN;
 }
 
 export function initialFormValues(widget?: EmbedWidget | null): WidgetFormValues {
@@ -40,6 +52,14 @@ export function initialFormValues(widget?: EmbedWidget | null): WidgetFormValues
     system_prompt: widget?.system_prompt ?? "",
     accent_color: widget?.accent_color ?? DEFAULT_ACCENT,
     is_active: widget?.is_active ?? true,
+    // New widgets are protected by default.
+    require_server_token: widget?.require_server_token ?? true,
+    start_token_minutes: String(
+      widget ? Math.round(widget.start_token_ttl_seconds / 60) : START_TOKEN_MINUTES.default,
+    ),
+    conversation_minutes: String(
+      widget ? Math.round(widget.conversation_ttl_seconds / 60) : CONVERSATION_MINUTES.default,
+    ),
   };
 }
 
@@ -56,6 +76,9 @@ export function toCreateBody(projectId: string, values: WidgetFormValues): Embed
     system_prompt: text(values.system_prompt),
     accent_color: values.accent_color,
     is_active: values.is_active,
+    require_server_token: values.require_server_token,
+    start_token_ttl_seconds: toSeconds(values.start_token_minutes),
+    conversation_ttl_seconds: toSeconds(values.conversation_minutes),
   };
 }
 
@@ -71,6 +94,9 @@ export function toUpdateBody(values: WidgetFormValues): EmbedWidgetUpdate {
     system_prompt: text(values.system_prompt),
     accent_color: values.accent_color,
     is_active: values.is_active,
+    require_server_token: values.require_server_token,
+    start_token_ttl_seconds: toSeconds(values.start_token_minutes),
+    conversation_ttl_seconds: toSeconds(values.conversation_minutes),
   };
 }
 
@@ -190,7 +216,24 @@ export function EmbedWidgetFormDialog({
   );
 }
 
-type FieldErrors = Partial<Record<"name" | "model_ids" | "accent_color", string>>;
+type FieldKey =
+  | "name"
+  | "model_ids"
+  | "accent_color"
+  | "start_token_ttl_seconds"
+  | "conversation_ttl_seconds";
+type FieldErrors = Partial<Record<FieldKey, string>>;
+const FIELD_KEYS: readonly string[] = [
+  "name",
+  "model_ids",
+  "accent_color",
+  "start_token_ttl_seconds",
+  "conversation_ttl_seconds",
+];
+const RANGE_ERRORS: Partial<Record<FieldKey, string>> = {
+  start_token_ttl_seconds: `Whole minutes from ${START_TOKEN_MINUTES.min} to ${START_TOKEN_MINUTES.max}.`,
+  conversation_ttl_seconds: `Whole minutes from ${CONVERSATION_MINUTES.min} to ${CONVERSATION_MINUTES.max}.`,
+};
 
 function WidgetForm({ onClose, projectId, widget }: Omit<EmbedWidgetFormDialogProps, "open">) {
   const models = useModels();
@@ -213,8 +256,9 @@ function WidgetForm({ onClose, projectId, widget }: Omit<EmbedWidgetFormDialogPr
       const next: FieldErrors = {};
       for (const issue of parsed.error.issues) {
         const key = issue.path[0];
-        if (key === "name" || key === "model_ids" || key === "accent_color") {
-          next[key] ??= issue.message;
+        if (typeof key === "string" && FIELD_KEYS.includes(key)) {
+          const field = key as FieldKey;
+          next[field] ??= RANGE_ERRORS[field] ?? issue.message;
         }
       }
       setErrors(next);
@@ -334,6 +378,46 @@ function WidgetForm({ onClose, projectId, widget }: Omit<EmbedWidgetFormDialogPr
             />
           </div>
         </div>
+
+        <fieldset className="space-y-3 rounded-md border border-border p-3">
+          <legend className="px-1 text-sm font-medium text-foreground">Access &amp; time limits</legend>
+          <Switch
+            label="Require server token"
+            checked={values.require_server_token}
+            onCheckedChange={(checked) => set("require_server_token", checked)}
+          />
+          <p className="text-xs text-muted-foreground">
+            {values.require_server_token
+              ? "Your website's server must hand each visitor a single-use start token (bought with the widget secret). A copied snippet can't open chats on its own."
+              : "Anyone with the snippet can open chats. Only use this for testing or sites without a backend."}
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {values.require_server_token ? (
+              <Input
+                label="Start token expires after (minutes)"
+                type="number"
+                inputMode="numeric"
+                min={START_TOKEN_MINUTES.min}
+                max={START_TOKEN_MINUTES.max}
+                value={values.start_token_minutes}
+                error={errors.start_token_ttl_seconds}
+                hint={`${START_TOKEN_MINUTES.min}–${START_TOKEN_MINUTES.max}. Created when the visitor clicks the chat bubble; must open the chat within this time, once.`}
+                onChange={(e) => set("start_token_minutes", e.target.value)}
+              />
+            ) : null}
+            <Input
+              label="Chat lasts (minutes)"
+              type="number"
+              inputMode="numeric"
+              min={CONVERSATION_MINUTES.min}
+              max={CONVERSATION_MINUTES.max}
+              value={values.conversation_minutes}
+              error={errors.conversation_ttl_seconds}
+              hint={`${CONVERSATION_MINUTES.min}–${CONVERSATION_MINUTES.max} (24 h). Counted from the visitor's first message; then they start a new chat.`}
+              onChange={(e) => set("conversation_minutes", e.target.value)}
+            />
+          </div>
+        </fieldset>
 
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="outline" onClick={onClose} disabled={pending}>

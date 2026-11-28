@@ -68,22 +68,102 @@ export interface EmbedSnippets {
   previewUrl: string;
 }
 
-/** Build both embed snippets for a widget. `appOrigin` is `window.location.origin`. */
+/** Path the snippets assume for the site's own token endpoint. */
+export const DEFAULT_TOKEN_PATH = "/chat-token";
+
+/** The public endpoint a site's server calls with the widget secret. */
+export function startTokenUrl(appOrigin: string, publicKey: string): string {
+  return `${appOrigin.replace(/\/+$/, "")}/api/public/embed/${encodeURIComponent(publicKey)}/start-tokens`;
+}
+
+/**
+ * Build both embed snippets for a widget. `appOrigin` is `window.location.origin`.
+ * With `requireToken` the script asks the site's own token endpoint for a start
+ * token when the visitor clicks the bubble. (The inline iframe isn't offered in
+ * that mode: it would need a token at page load.)
+ */
 export function buildEmbedSnippets({
   appOrigin,
   publicKey,
   title,
+  requireToken = false,
 }: {
   appOrigin: string;
   publicKey: string;
   title?: string | null;
+  requireToken?: boolean;
 }): EmbedSnippets {
   const origin = appOrigin.replace(/\/+$/, "");
   const key = encodeURIComponent(publicKey);
   const frameTitle = escapeAttr(title?.trim() || "Chat");
+  const tokenAttr = requireToken ? ` data-token-url="${DEFAULT_TOKEN_PATH}"` : "";
   return {
-    script: `<script src="${origin}/embed.js" data-widget="${escapeAttr(publicKey)}" async></script>`,
+    script: `<script src="${origin}/embed.js" data-widget="${escapeAttr(publicKey)}"${tokenAttr} async></script>`,
     iframe: `<iframe src="${origin}/embed/${key}" title="${frameTitle}" style="width:380px;height:600px;border:0;border-radius:12px" allow="clipboard-write"></iframe>`,
     previewUrl: `/embed/${key}`,
+  };
+}
+
+export interface ServerSnippets {
+  node: string;
+  php: string;
+  python: string;
+  curl: string;
+}
+
+/**
+ * A minimal token endpoint for the site's server, per language. It reads the
+ * widget secret from the WIDGET_SECRET environment variable (never the page).
+ */
+export function buildServerSnippets({
+  appOrigin,
+  publicKey,
+}: {
+  appOrigin: string;
+  publicKey: string;
+}): ServerSnippets {
+  const url = startTokenUrl(appOrigin, publicKey);
+  return {
+    node: `// GET ${DEFAULT_TOKEN_PATH} on your server (Express). Keep WIDGET_SECRET server-side only.
+app.get("${DEFAULT_TOKEN_PATH}", async (req, res) => {
+  // Add your own checks here (rate limit, signed-in user, ...).
+  const r = await fetch("${url}", {
+    method: "POST",
+    headers: { Authorization: \`Bearer \${process.env.WIDGET_SECRET}\` },
+  });
+  if (!r.ok) return res.status(502).json({ error: "chat unavailable" });
+  const { token } = await r.json();
+  res.set("Cache-Control", "no-store").json({ token });
+});`,
+    php: `<?php // ${DEFAULT_TOKEN_PATH} (e.g. chat-token.php). Keep WIDGET_SECRET server-side only.
+$ch = curl_init("${url}");
+curl_setopt_array($ch, [
+  CURLOPT_POST => true,
+  CURLOPT_RETURNTRANSFER => true,
+  CURLOPT_HTTPHEADER => ["Authorization: Bearer " . getenv("WIDGET_SECRET")],
+]);
+$body = curl_exec($ch);
+$status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+curl_close($ch);
+header("Content-Type: application/json");
+header("Cache-Control: no-store");
+if ($status !== 201) { http_response_code(502); echo '{"error":"chat unavailable"}'; exit; }
+echo json_encode(["token" => json_decode($body, true)["token"]]);`,
+    python: `# GET ${DEFAULT_TOKEN_PATH} on your server (Flask). Keep WIDGET_SECRET server-side only.
+import os, requests
+
+@app.get("${DEFAULT_TOKEN_PATH}")
+def chat_token():
+    r = requests.post(
+        "${url}",
+        headers={"Authorization": f"Bearer {os.environ['WIDGET_SECRET']}"},
+        timeout=10,
+    )
+    if r.status_code != 201:
+        return {"error": "chat unavailable"}, 502
+    return {"token": r.json()["token"]}, 200, {"Cache-Control": "no-store"}`,
+    curl: `curl -X POST "${url}" \\
+  -H "Authorization: Bearer $WIDGET_SECRET"
+# -> {"token":"est_...","expires_at":"...","expires_in":600}`,
   };
 }

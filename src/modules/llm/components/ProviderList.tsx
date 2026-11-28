@@ -41,7 +41,7 @@ import { AsyncBoundary } from "@/shared/ui/AsyncBoundary";
  * Archiving or deleting a provider makes all of its models unavailable for
  * new chats without touching the model rows; restoring brings them back.
  */
-export function ProviderList() {
+export function ProviderList({ readOnly = false }: { readOnly?: boolean }) {
   const [tab, setTab] = React.useState<RegistryStatus>("active");
   const [query, setQuery] = React.useState("");
 
@@ -58,20 +58,36 @@ export function ProviderList() {
           </div>
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
             <RegistrySearch value={query} onChange={setQuery} placeholder="Search providers" />
-            <ProviderDialog />
+            {readOnly ? null : <ProviderDialog />}
           </div>
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
-        <LifecycleTabs value={tab} onChange={setTab} label="Provider status" />
+        {/* View-only users see the active list only, without edit controls. */}
+        {readOnly ? null : (
+          <LifecycleTabs value={tab} onChange={setTab} label="Provider status" />
+        )}
         {/* Keyed by tab: switching tabs starts with nothing selected. */}
-        <ProviderTab key={tab} status={tab} query={query} />
+        <ProviderTab
+          key={tab}
+          status={readOnly ? "active" : tab}
+          query={query}
+          readOnly={readOnly}
+        />
       </CardContent>
     </Card>
   );
 }
 
-function ProviderTab({ status, query }: { status: RegistryStatus; query: string }) {
+function ProviderTab({
+  status,
+  query,
+  readOnly,
+}: {
+  status: RegistryStatus;
+  query: string;
+  readOnly: boolean;
+}) {
   const providers = useProviders(status);
   const allRows = React.useMemo(() => providers.data ?? [], [providers.data]);
   // Selection (and "select all") only ever covers the rows the filter shows.
@@ -100,6 +116,8 @@ function ProviderTab({ status, query }: { status: RegistryStatus; query: string 
       empty={<p className="text-sm text-muted-foreground">{emptyCopy("provider", status)}</p>}
     >
       <div className="space-y-2">
+        {readOnly ? null : (
+        <>
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <SelectCheckbox
             checked={selection.allSelected}
@@ -120,6 +138,8 @@ function ProviderTab({ status, query }: { status: RegistryStatus; query: string 
             bulk.mutate({ ids: selection.selected, action }, { onSuccess: () => selection.clear() })
           }
         />
+        </>
+        )}
         <ul className="divide-y divide-border">
           {rows.length === 0 ? (
             <li className="py-6 text-center text-sm text-muted-foreground">
@@ -128,15 +148,17 @@ function ProviderTab({ status, query }: { status: RegistryStatus; query: string 
           ) : null}
           {rows.map((provider) => (
             <li key={provider.id} className="flex items-start gap-3 py-3">
-              <span className="pt-0.5">
-                <SelectCheckbox
-                  checked={selection.isSelected(provider.id)}
-                  onChange={() => selection.toggle(provider.id)}
-                  label={`Select ${provider.display_name?.trim() || provider.name}`}
-                />
-              </span>
+              {readOnly || !provider.can_edit ? null : (
+                <span className="pt-0.5">
+                  <SelectCheckbox
+                    checked={selection.isSelected(provider.id)}
+                    onChange={() => selection.toggle(provider.id)}
+                    label={`Select ${provider.display_name?.trim() || provider.name}`}
+                  />
+                </span>
+              )}
               <div className="min-w-0 flex-1">
-                <ProviderRow provider={provider} />
+                <ProviderRow provider={provider} readOnly={readOnly || !provider.can_edit} />
               </div>
             </li>
           ))}
@@ -146,7 +168,7 @@ function ProviderTab({ status, query }: { status: RegistryStatus; query: string 
   );
 }
 
-function ProviderRow({ provider }: { provider: LlmProvider }) {
+function ProviderRow({ provider, readOnly }: { provider: LlmProvider; readOnly: boolean }) {
   const lifecycle = useProviderLifecycle();
   const remove = useDeleteProvider();
   const purge = usePurgeOne("providers");
@@ -166,7 +188,7 @@ function ProviderRow({ provider }: { provider: LlmProvider }) {
           {provider.display_name ? (
             <span className="ml-2 text-xs font-normal text-muted-foreground">{provider.name}</span>
           ) : null}
-          {provider.has_api_key ? (
+          {provider.has_api_key && !readOnly ? (
             <Badge
               variant="success"
               className="ml-2 align-middle"
@@ -177,11 +199,13 @@ function ProviderRow({ provider }: { provider: LlmProvider }) {
             </Badge>
           ) : null}
         </p>
-        <p className="truncate text-xs text-muted-foreground">
-          {provider.base_url ?? "Default base URL"}
-          {provider.api_key_env ? ` · env: ${provider.api_key_env}` : ""}
-          {provider.has_api_key ? "" : " · no key configured"}
-        </p>
+        {readOnly ? null : (
+          <p className="truncate text-xs text-muted-foreground">
+            {provider.base_url ?? "Default base URL"}
+            {provider.api_key_env ? ` · env: ${provider.api_key_env}` : ""}
+            {provider.has_api_key ? "" : " · no key configured"}
+          </p>
+        )}
         {provider.status !== "active" ? (
           <p className="text-xs text-muted-foreground">
             Its models are unavailable for new chats while it is {provider.status}.
@@ -189,6 +213,8 @@ function ProviderRow({ provider }: { provider: LlmProvider }) {
         ) : null}
       </div>
 
+      {readOnly ? null : (
+      <>
       <LifecycleActions
         kind="provider"
         name={name}
@@ -208,6 +234,8 @@ function ProviderRow({ provider }: { provider: LlmProvider }) {
         pending={purge.isPending}
         onConfirm={() => purge.mutate(provider.id, { onSuccess: () => setPurgeOpen(false) })}
       />
+      </>
+      )}
     </div>
   );
 }

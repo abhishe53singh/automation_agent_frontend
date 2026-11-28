@@ -36,6 +36,10 @@ export const llmProviderSchema = z.object({
   has_api_key: z.boolean(),
   is_active: z.boolean(),
   status: registryStatusSchema.default("active"),
+  /** "platform" (admin-managed, shared) or "personal" (the caller's own). */
+  scope: z.enum(["platform", "personal"]).default("platform"),
+  /** Whether the caller may edit / archive / delete it. */
+  can_edit: z.boolean().default(false),
   created_at: z.string(),
   updated_at: z.string(),
 });
@@ -58,6 +62,10 @@ export const llmModelSchema = z.object({
   effective_status: registryStatusSchema.default("active"),
   /** True only when it may be picked for new chats. Use this, not is_active. */
   selectable: z.boolean().default(true),
+  /** Its provider's registry: "platform" or "personal". */
+  scope: z.enum(["platform", "personal"]).default("platform"),
+  /** Whether the caller may edit / archive / delete it. */
+  can_edit: z.boolean().default(false),
   created_at: z.string(),
   updated_at: z.string(),
 });

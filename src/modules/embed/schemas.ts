@@ -22,11 +22,20 @@ export const embedWidgetSchema = z.object({
   system_prompt: z.string().nullable().optional().default(null),
   accent_color: z.string(),
   is_active: z.boolean(),
+  require_server_token: z.boolean().default(false),
+  has_secret: z.boolean().default(false),
+  secret_last4: z.string().nullable().optional().default(null),
+  start_token_ttl_seconds: z.number().int().positive().default(600),
+  conversation_ttl_seconds: z.number().int().positive().default(1800),
   conversation_count: z.number().int().nonnegative().default(0),
   created_at: z.string(),
   updated_at: z.string(),
 });
 export type EmbedWidget = z.infer<typeof embedWidgetSchema>;
+
+/** Bounds mirror the backend (app/models/embed_widget.py), in minutes. */
+export const START_TOKEN_MINUTES = { min: 1, max: 60, default: 10 } as const;
+export const CONVERSATION_MINUTES = { min: 5, max: 24 * 60, default: 30 } as const;
 
 export const embedWidgetCreateSchema = z.object({
   project_id: z.string().uuid(),
@@ -38,6 +47,19 @@ export const embedWidgetCreateSchema = z.object({
   system_prompt: z.string().max(20000).optional(),
   accent_color: z.string().regex(HEX_COLOR_RE, "Use a hex colour like #4f46e5").optional(),
   is_active: z.boolean().optional(),
+  require_server_token: z.boolean().optional(),
+  start_token_ttl_seconds: z
+    .number()
+    .int()
+    .min(START_TOKEN_MINUTES.min * 60)
+    .max(START_TOKEN_MINUTES.max * 60)
+    .optional(),
+  conversation_ttl_seconds: z
+    .number()
+    .int()
+    .min(CONVERSATION_MINUTES.min * 60)
+    .max(CONVERSATION_MINUTES.max * 60)
+    .optional(),
 });
 export type EmbedWidgetCreate = z.infer<typeof embedWidgetCreateSchema>;
 
@@ -50,6 +72,19 @@ export const embedWidgetUpdateSchema = embedWidgetCreateSchema
   })
   .partial();
 export type EmbedWidgetUpdate = z.infer<typeof embedWidgetUpdateSchema>;
+
+export const embedWidgetSecretSchema = z.object({
+  secret: z.string(),
+  secret_last4: z.string(),
+});
+export type EmbedWidgetSecret = z.infer<typeof embedWidgetSecretSchema>;
+
+export const embedStartTokenSchema = z.object({
+  token: z.string(),
+  expires_at: z.string(),
+  expires_in: z.number(),
+});
+export type EmbedStartToken = z.infer<typeof embedStartTokenSchema>;
 
 export const embedConversationSchema = z.object({
   session_id: z.string(),

@@ -14,6 +14,23 @@ const CONVERSATION_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 export const EMBED_MESSAGE_MAX_CHARS = 4000;
 export const EMBED_CLOSE_MESSAGE_TYPE = "agent-widget:close";
 
+/**
+ * Start-token handshake (widgets with "Require server token"): the iframe asks
+ * its parent page for a token, and `public/embed.js` answers with the page's
+ * `data-token` (first time) or one fetched from `data-token-url`. Keep these
+ * strings in sync with public/embed.js.
+ */
+export const EMBED_TOKEN_REQUEST_TYPE = "agent-widget:token-request";
+export const EMBED_TOKEN_RESPONSE_TYPE = "agent-widget:token";
+/** Owner Preview passes its one-off token in the URL fragment (never sent to a server). */
+export const EMBED_PREVIEW_TOKEN_PARAM = "start_token";
+
+const START_TOKEN_RE = /^est_[A-Za-z0-9_-]{10,190}$/;
+
+export function isValidStartToken(value: unknown): value is string {
+  return typeof value === "string" && START_TOKEN_RE.test(value);
+}
+
 export function isValidPublicKey(value: unknown): value is string {
   return typeof value === "string" && PUBLIC_KEY_RE.test(value);
 }

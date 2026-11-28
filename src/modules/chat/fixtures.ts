@@ -51,6 +51,8 @@ function model(
     status: "active",
     effective_status: "active",
     selectable: true,
+    scope: "platform",
+    can_edit: false,
     created_at: now(),
     updated_at: now(),
   };

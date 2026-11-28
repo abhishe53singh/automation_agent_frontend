@@ -5,14 +5,14 @@ import type { Route } from "next";
 import { usePathname } from "next/navigation";
 
 import * as React from "react";
-import { Bot, PanelLeftClose, Mail } from "lucide-react";
+import { Bot, Camera, PanelLeftClose, Mail, MessageCircle } from "lucide-react";
 
 import { cn } from "@/shared/lib/cn";
 import { Badge } from "@/shared/ui/Badge";
 import { Hint, TooltipProvider } from "@/shared/ui/Tooltip";
 
 import { APP_NAME, NAV_ITEMS } from "../_lib/navigation";
-import { useEmailSidebarEnabled } from "../_lib/tool-sidebar";
+import { useEmailSidebarEnabled, useInstagramSidebarEnabled, useWhatsAppSidebarEnabled } from "../_lib/tool-sidebar";
 import { SidebarFooter } from "./SidebarFooter";
 
 interface SidebarProps {
@@ -31,6 +31,15 @@ export function Sidebar({ onNavigate, collapsed = false, onToggleCollapsed, clas
   const pathname = usePathname();
   const [emailSidebarEnabled] = useEmailSidebarEnabled();
   const isEmailRoute = pathname.startsWith("/tools/email");
+  const [whatsAppSidebarEnabled] = useWhatsAppSidebarEnabled();
+  const isWhatsAppRoute = pathname.startsWith("/tools/whatsapp");
+  const [instagramSidebarEnabled] = useInstagramSidebarEnabled();
+  const isInstagramRoute = pathname.startsWith("/tools/instagram");
+  // Routes that get their own sidebar entry don't also highlight "Tools".
+  const isOwnEntryRoute =
+    (emailSidebarEnabled && isEmailRoute) ||
+    (whatsAppSidebarEnabled && isWhatsAppRoute) ||
+    (instagramSidebarEnabled && isInstagramRoute);
 
   return (
     // disableHoverableContent: a tooltip closes the moment the pointer leaves
@@ -93,8 +102,8 @@ export function Sidebar({ onNavigate, collapsed = false, onToggleCollapsed, clas
         <ul className="-mx-1 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overflow-x-hidden px-1">
           {NAV_ITEMS.map(({ href, label, icon: Icon, phase }) => {
             const active =
-              href === "/tools" && emailSidebarEnabled
-                ? pathname === "/tools" || (pathname.startsWith("/tools/") && !isEmailRoute)
+              href === "/tools"
+                ? pathname === "/tools" || (pathname.startsWith("/tools/") && !isOwnEntryRoute)
                 : pathname === href || pathname.startsWith(`${href}/`);
             return (
               <li key={href}>
@@ -147,6 +156,51 @@ export function Sidebar({ onNavigate, collapsed = false, onToggleCollapsed, clas
                   {collapsed ? null : (
                     <span className="flex-1 truncate">Email Marketing</span>
                   )}
+                </Link>
+              </Hint>
+            </li>
+          ) : null}
+
+          {whatsAppSidebarEnabled ? (
+            <li key="/tools/whatsapp">
+              <Hint label="WhatsApp" icon={<MessageCircle />} disabled={!collapsed}>
+                <Link
+                  href={"/tools/whatsapp" as Route}
+                  onClick={onNavigate}
+                  aria-current={isWhatsAppRoute ? "page" : undefined}
+                  aria-label={collapsed ? "WhatsApp" : undefined}
+                  className={cn(
+                    "flex items-center rounded-md py-2 text-sm transition-colors",
+                    collapsed ? "justify-center px-2" : "gap-3 px-3",
+                    isWhatsAppRoute
+                      ? "bg-accent font-medium text-accent-foreground"
+                      : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+                  )}
+                >
+                  <MessageCircle className="size-4 shrink-0 text-primary" />
+                  {collapsed ? null : <span className="flex-1 truncate">WhatsApp</span>}
+                </Link>
+              </Hint>
+            </li>
+          ) : null}
+          {instagramSidebarEnabled ? (
+            <li key="/tools/instagram">
+              <Hint label="Instagram" icon={<Camera />} disabled={!collapsed}>
+                <Link
+                  href={"/tools/instagram" as Route}
+                  onClick={onNavigate}
+                  aria-current={isInstagramRoute ? "page" : undefined}
+                  aria-label={collapsed ? "Instagram" : undefined}
+                  className={cn(
+                    "flex items-center rounded-md py-2 text-sm transition-colors",
+                    collapsed ? "justify-center px-2" : "gap-3 px-3",
+                    isInstagramRoute
+                      ? "bg-accent font-medium text-accent-foreground"
+                      : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+                  )}
+                >
+                  <Camera className="size-4 shrink-0 text-primary" />
+                  {collapsed ? null : <span className="flex-1 truncate">Instagram</span>}
                 </Link>
               </Hint>
             </li>

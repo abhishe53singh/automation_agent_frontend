@@ -40,7 +40,7 @@ import { AsyncBoundary } from "@/shared/ui/AsyncBoundary";
  * multi-select bulk actions. An active model whose provider is archived or
  * deleted is flagged as unavailable.
  */
-export function ModelList() {
+export function ModelList({ readOnly = false }: { readOnly?: boolean }) {
   const [tab, setTab] = React.useState<RegistryStatus>("active");
   const [query, setQuery] = React.useState("");
   // New models can only be added under an active provider.
@@ -51,31 +51,52 @@ export function ModelList() {
       <CardHeader>
         <CardTitle>Models</CardTitle>
         <CardDescription>
-          Models available to chat. Costs are per million tokens and are used for usage totals.
+          {readOnly
+            ? "Models you can pick for chats. Costs are per million tokens."
+            : "Models available to chat. Costs are per million tokens and are used for usage totals."}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <LifecycleTabs value={tab} onChange={setTab} label="Model status" />
+          {readOnly ? (
+            <span />
+          ) : (
+            <LifecycleTabs value={tab} onChange={setTab} label="Model status" />
+          )}
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
             <RegistrySearch value={query} onChange={setQuery} placeholder="Search models" />
-            <ModelDialog
-              providers={(providers.data ?? []).map((provider) => ({
-                id: provider.id,
-                name: provider.display_name?.trim() || provider.name,
-              }))}
-              disabled={(providers.data ?? []).length === 0}
-            />
+            {readOnly ? null : (
+              <ModelDialog
+                providers={(providers.data ?? []).map((provider) => ({
+                  id: provider.id,
+                  name: provider.display_name?.trim() || provider.name,
+                }))}
+                disabled={(providers.data ?? []).length === 0}
+              />
+            )}
           </div>
         </div>
         {/* Keyed by tab: switching tabs starts with nothing selected. */}
-        <ModelTab key={tab} status={tab} query={query} />
+        <ModelTab
+          key={tab}
+          status={readOnly ? "active" : tab}
+          query={query}
+          readOnly={readOnly}
+        />
       </CardContent>
     </Card>
   );
 }
 
-function ModelTab({ status, query }: { status: RegistryStatus; query: string }) {
+function ModelTab({
+  status,
+  query,
+  readOnly,
+}: {
+  status: RegistryStatus;
+  query: string;
+  readOnly: boolean;
+}) {
   const models = useModels(undefined, status);
   const allRows = React.useMemo(() => models.data ?? [], [models.data]);
   // Selection (and "select all") only ever covers the rows the filter shows.
@@ -103,6 +124,7 @@ function ModelTab({ status, query }: { status: RegistryStatus; query: string }) 
       empty={<p className="text-sm text-muted-foreground">{emptyCopy("model", status)}</p>}
     >
       <div className="space-y-2">
+        {readOnly ? null : (
         <BulkActionBar
           kind="model"
           status={status}
@@ -114,18 +136,21 @@ function ModelTab({ status, query }: { status: RegistryStatus; query: string }) 
             bulk.mutate({ ids: selection.selected, action }, { onSuccess: () => selection.clear() })
           }
         />
+        )}
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="text-xs uppercase text-muted-foreground">
               <tr>
-                <th scope="col" className="w-8 pb-2 pr-2 font-medium">
-                  <SelectCheckbox
-                    checked={selection.allSelected}
-                    indeterminate={selection.someSelected}
-                    onChange={selection.toggleAll}
-                    label="Select all models"
-                  />
-                </th>
+                {readOnly ? null : (
+                  <th scope="col" className="w-8 pb-2 pr-2 font-medium">
+                    <SelectCheckbox
+                      checked={selection.allSelected}
+                      indeterminate={selection.someSelected}
+                      onChange={selection.toggleAll}
+                      label="Select all models"
+                    />
+                  </th>
+                )}
                 <th scope="col" className="pb-2 pr-4 font-medium">
                   Model
                 </th>
@@ -138,15 +163,17 @@ function ModelTab({ status, query }: { status: RegistryStatus; query: string }) 
                 <th scope="col" className="pb-2 pr-4 font-medium">
                   Context
                 </th>
-                <th scope="col" className="pb-2 font-medium">
-                  Actions
-                </th>
+                {readOnly ? null : (
+                  <th scope="col" className="pb-2 font-medium">
+                    Actions
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {rows.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-6 text-center text-sm text-muted-foreground">
+                  <td colSpan={readOnly ? 4 : 6} className="py-6 text-center text-sm text-muted-foreground">
                     No models match “{query.trim()}”.
                   </td>
                 </tr>
@@ -157,6 +184,7 @@ function ModelTab({ status, query }: { status: RegistryStatus; query: string }) 
                   model={model}
                   selected={selection.isSelected(model.id)}
                   onToggle={() => selection.toggle(model.id)}
+                  readOnly={readOnly}
                 />
               ))}
             </tbody>
@@ -171,11 +199,14 @@ function ModelRow({
   model,
   selected,
   onToggle,
+  readOnly,
 }: {
   model: LlmModel;
   selected: boolean;
   onToggle: () => void;
+  readOnly: boolean;
 }) {
+  const editable = !readOnly && model.can_edit;
   const lifecycle = useModelLifecycle();
   const remove = useDeleteModel();
   const purge = usePurgeOne("models");
@@ -191,11 +222,15 @@ function ModelRow({
 
   return (
     <tr>
-      <td className="py-3 pr-2 align-top">
-        <span className="inline-flex pt-0.5">
-          <SelectCheckbox checked={selected} onChange={onToggle} label={`Select ${name}`} />
-        </span>
-      </td>
+      {readOnly ? null : (
+        <td className="py-3 pr-2 align-top">
+          {editable ? (
+            <span className="inline-flex pt-0.5">
+              <SelectCheckbox checked={selected} onChange={onToggle} label={`Select ${name}`} />
+            </span>
+          ) : null}
+        </td>
+      )}
       <td className="py-3 pr-4">
         <p className="font-medium text-foreground">{name}</p>
         {model.display_name ? <p className="text-xs text-muted-foreground">{model.name}</p> : null}
@@ -214,7 +249,10 @@ function ModelRow({
       <td className="py-3 pr-4 text-muted-foreground">
         {model.context_window ? model.context_window.toLocaleString("en-US") : "—"}
       </td>
+      {readOnly ? null : (
       <td className="py-3">
+        {editable ? (
+        <>
         <LifecycleActions
           kind="model"
           name={name}
@@ -234,7 +272,10 @@ function ModelRow({
           pending={purge.isPending}
           onConfirm={() => purge.mutate(model.id, { onSuccess: () => setPurgeOpen(false) })}
         />
+        </>
+        ) : null}
       </td>
+      )}
     </tr>
   );
 }

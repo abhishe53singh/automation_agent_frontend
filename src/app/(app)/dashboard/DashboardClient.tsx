@@ -4,6 +4,8 @@ import Link from "next/link";
 import type { Route } from "next";
 import { MessagesSquare, Plus } from "lucide-react";
 
+import { AdminDashboard } from "@/modules/admin/components/AdminDashboard";
+import { useMe } from "@/modules/users/hooks";
 import { CreateProjectDialog } from "@/modules/projects/components/CreateProjectDialog";
 import { formatDate } from "@/modules/projects/components/ProjectCard";
 import { useRecentProjects } from "@/modules/projects/hooks";
@@ -25,6 +27,15 @@ const RECENT_LIMIT = 4;
  * prefetch, so the `isPending` branch below is only seen if the prefetch failed.
  */
 export function DashboardClient() {
+  const me = useMe();
+  // Admins get the site overview + users tabs; their own workspace is a tab.
+  if (me.data?.is_admin) {
+    return <AdminDashboard workspace={<WorkspaceDashboard showHeading={false} />} />;
+  }
+  return <WorkspaceDashboard />;
+}
+
+function WorkspaceDashboard({ showHeading = true }: { showHeading?: boolean }) {
   const { data, isPending, error, refetch } = useRecentProjects();
   const projects = data ?? [];
   const recent = [...projects]
@@ -34,12 +45,18 @@ export function DashboardClient() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold text-foreground">Dashboard</h1>
+        {showHeading ? (
+          <div>
+            <h1 className="text-2xl font-semibold text-foreground">Dashboard</h1>
+            <p className="text-sm text-muted-foreground">
+              Pick up where you left off, or start something new.
+            </p>
+          </div>
+        ) : (
           <p className="text-sm text-muted-foreground">
-            Pick up where you left off, or start something new.
+            Your projects and chats. Pick up where you left off, or start something new.
           </p>
-        </div>
+        )}
 
         {/* Quick actions (item 26). */}
         <div className="flex flex-wrap items-center gap-2">

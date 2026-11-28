@@ -179,8 +179,26 @@ describe("parseWith", () => {
       username: "u",
       email: "u@e.com",
       is_active: true,
+      model_source: "personal",
+      role: "ADMIN",
+      is_admin: true,
     };
     expect(parseWith(userSchema, user, "user")).toEqual(user);
+  });
+
+  it("defaults model source and admin flag for older backends", () => {
+    const user = {
+      id: "22222222-2222-4222-8222-222222222222",
+      username: "u",
+      email: "u@e.com",
+      is_active: true,
+    };
+    expect(parseWith(userSchema, user, "user")).toEqual({
+      ...user,
+      model_source: "platform",
+      role: "USER",
+      is_admin: false,
+    });
   });
 });
 

@@ -8,7 +8,11 @@ import { cn } from "@/shared/lib/cn";
 import {
   EMBED_CLOSE_MESSAGE_TYPE,
   EMBED_MESSAGE_MAX_CHARS,
+  EMBED_PREVIEW_TOKEN_PARAM,
+  EMBED_TOKEN_REQUEST_TYPE,
+  EMBED_TOKEN_RESPONSE_TYPE,
   isValidPublicKey,
+  isValidStartToken,
   normalizeOrigin,
   parseHexColor,
   readableTextColor,
@@ -21,12 +25,16 @@ import {
  *   the app's API client, which would react to 401s by redirecting to /login).
  * - Every mount starts a FRESH conversation; its token lives in React state
  *   only — no cookies, no localStorage.
+ * - Widgets that require a server token need a single-use start token to open
+ *   a conversation: from the owner Preview's URL fragment, or asked from the
+ *   host page (public/embed.js answers with `data-token` / `data-token-url`).
  */
 
 interface WidgetConfig {
   title: string;
   welcome_message: string | null;
   accent_color: string | null;
+  requires_token?: boolean;
 }
 
 interface Conversation {
@@ -44,7 +52,7 @@ interface ChatItem {
   error?: string;
 }
 
-type ScreenError = "forbidden" | "unavailable" | "rate_limited" | "expired" | "error";
+type ScreenError = "forbidden" | "unavailable" | "rate_limited" | "expired" | "needs_token" | "error";
 
 interface SendResponse {
   message?: { content?: string };
@@ -113,6 +121,11 @@ const SCREEN_COPY: Record<ScreenError, { title: string; description: string; ret
     description: "You have sent too many messages. Please try again later.",
     retry: true,
   },
+  needs_token: {
+    title: "Chat could not be verified",
+    description: "This chat needs a fresh start from the website. Try again, or reload the page.",
+    retry: true,
+  },
   expired: {
     title: "Conversation ended",
     description: "This conversation has expired. Start a new one to keep chatting.",
@@ -124,6 +137,39 @@ const SCREEN_COPY: Record<ScreenError, { title: string; description: string; ret
     retry: true,
   },
 };
+
+const TOKEN_REQUEST_TIMEOUT_MS = 10_000;
+
+/** One-off token the owner Preview put in the URL fragment; removed once read. */
+function takeFragmentToken(): string | null {
+  const params = new URLSearchParams(window.location.hash.slice(1));
+  const token = params.get(EMBED_PREVIEW_TOKEN_PARAM);
+  if (!token) return null;
+  window.history.replaceState(null, "", window.location.pathname + window.location.search);
+  return isValidStartToken(token) ? token : null;
+}
+
+/** Ask the host page (public/embed.js) for a start token; null if none comes. */
+function requestStartToken(parentOrigin: string | undefined): Promise<string | null> {
+  if (window.parent === window) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const id = Math.random().toString(36).slice(2);
+    const done = (token: string | null) => {
+      window.clearTimeout(timer);
+      window.removeEventListener("message", onMessage);
+      resolve(token);
+    };
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== window.parent) return;
+      const data = event.data as { type?: unknown; id?: unknown; token?: unknown } | null;
+      if (!data || data.type !== EMBED_TOKEN_RESPONSE_TYPE || data.id !== id) return;
+      done(isValidStartToken(data.token) ? data.token : null);
+    };
+    const timer = window.setTimeout(() => done(null), TOKEN_REQUEST_TIMEOUT_MS);
+    window.addEventListener("message", onMessage);
+    window.parent.postMessage({ type: EMBED_TOKEN_REQUEST_TYPE, id }, parentOrigin ?? "*");
+  });
+}
 
 /** The embedding page's origin: browser-provided first, the loader's hint last. */
 export function resolveParentOrigin(originHint?: string): string | undefined {
@@ -183,19 +229,36 @@ export function EmbedChat({ publicKey, originHint }: EmbedChatProps) {
         const cfg = await requestJson<WidgetConfig>(`${base}/config`);
         if (cancelled) return;
         setConfig(cfg);
+
+        let startToken: string | null = null;
+        if (cfg.requires_token) {
+          startToken = takeFragmentToken() ?? (await requestStartToken(parentOrigin));
+          if (cancelled) return;
+          if (!startToken) {
+            setScreen("needs_token");
+            return;
+          }
+        }
+
         const started = await requestJson<{
           conversation_id: string;
           token: string;
           welcome_message?: string | null;
         }>(`${base}/conversations`, {
           method: "POST",
-          body: JSON.stringify(parentOrigin ? { parent_origin: parentOrigin } : {}),
+          body: JSON.stringify({
+            ...(parentOrigin ? { parent_origin: parentOrigin } : {}),
+            ...(startToken ? { start_token: startToken } : {}),
+          }),
         });
         if (cancelled) return;
         setConversation({ id: started.conversation_id, token: started.token });
         setWelcome(started.welcome_message || cfg.welcome_message || null);
       } catch (error) {
-        if (!cancelled) setScreen(screenFor(error instanceof RequestError ? error.status : 0));
+        if (cancelled) return;
+        const status = error instanceof RequestError ? error.status : 0;
+        // Opening a conversation only answers 401 for a missing/spent/expired start token.
+        setScreen(status === 401 ? "needs_token" : screenFor(status));
       } finally {
         if (!cancelled) setStarting(false);
       }

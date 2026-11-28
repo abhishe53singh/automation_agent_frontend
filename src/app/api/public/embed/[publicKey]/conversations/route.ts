@@ -8,8 +8,11 @@ import { isValidPublicKey, normalizeOrigin } from "@/shared/lib/embed-widget";
 /**
  * Start an anonymous widget conversation. Answers 201 with
  * `{conversation_id, token, expires_at, welcome_message}`; upstream answers 403
- * when `parent_origin` is not allowed and 429 when rate limited.
+ * when `parent_origin` is not allowed, 401 when the widget needs a start token
+ * and `start_token` is missing/spent/expired, and 429 when rate limited.
  */
+
+const START_TOKEN_RE = /^est_[A-Za-z0-9_-]{10,190}$/;
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ publicKey: string }> },
@@ -27,7 +30,15 @@ export async function POST(
       throw badRequest("`parent_origin` must be a string.");
     }
 
+    const startToken = (body as { start_token?: unknown }).start_token;
+    if (startToken !== undefined && startToken !== null && typeof startToken !== "string") {
+      throw badRequest("`start_token` must be a string.");
+    }
+
     const payload: Record<string, string> = {};
+    if (typeof startToken === "string" && START_TOKEN_RE.test(startToken)) {
+      payload.start_token = startToken;
+    }
     if (typeof raw === "string" && raw.trim()) {
       // Pages opened from disk report "null" / "file://". Drop non-web origins
       // instead of failing: a widget open to any site still works, and one

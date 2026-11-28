@@ -4,12 +4,16 @@ import { apiJson, apiVoid, definedOnly, parseWith, TIMEOUTS } from "@/shared/lib
 
 import {
   embedConversationSchema,
+  embedStartTokenSchema,
   embedTranscriptSchema,
   embedWidgetSchema,
+  embedWidgetSecretSchema,
   type EmbedConversation,
+  type EmbedStartToken,
   type EmbedTranscript,
   type EmbedWidget,
   type EmbedWidgetCreate,
+  type EmbedWidgetSecret,
   type EmbedWidgetUpdate,
 } from "./schemas";
 
@@ -74,6 +78,24 @@ export function rotateEmbedWidgetKey(id: string, signal?: AbortSignal): Promise<
     `/api/embed-widgets/${enc(id)}/rotate-key`,
     { method: "POST", body: {}, signal, timeoutMs: TIMEOUTS.mutation },
     (data) => parseWith(embedWidgetSchema, data, "POST /api/embed-widgets/{id}/rotate-key"),
+  );
+}
+
+/** New widget secret; the response is the only time it is ever shown. */
+export function rotateEmbedWidgetSecret(id: string, signal?: AbortSignal): Promise<EmbedWidgetSecret> {
+  return apiJson(
+    `/api/embed-widgets/${enc(id)}/secret`,
+    { method: "POST", body: {}, signal, timeoutMs: TIMEOUTS.mutation },
+    (data) => parseWith(embedWidgetSecretSchema, data, "POST /api/embed-widgets/{id}/secret"),
+  );
+}
+
+/** Single-use start token for the owner's Preview. */
+export function createEmbedPreviewToken(id: string, signal?: AbortSignal): Promise<EmbedStartToken> {
+  return apiJson(
+    `/api/embed-widgets/${enc(id)}/preview-token`,
+    { method: "POST", body: {}, signal, timeoutMs: TIMEOUTS.mutation },
+    (data) => parseWith(embedStartTokenSchema, data, "POST /api/embed-widgets/{id}/preview-token"),
   );
 }
 

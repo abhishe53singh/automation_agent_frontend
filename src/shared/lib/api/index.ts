@@ -23,3 +23,4 @@ export {
   type ApiErrorEnvelope,
 } from "./error";
 export { definedOnly, parseWith } from "./parse";
+export { isSessionRedirectPending } from "./session-lost";

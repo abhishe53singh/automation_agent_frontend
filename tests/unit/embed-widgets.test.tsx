@@ -389,6 +389,10 @@ describe("EmbedWidgetFormDialog create flow", () => {
       system_prompt: "Be nice.",
       accent_color: "#112233",
       is_active: true,
+      // New widgets require a server token by default; 10 min tokens, 30 min chats.
+      require_server_token: true,
+      start_token_ttl_seconds: 600,
+      conversation_ttl_seconds: 1800,
     });
     await waitFor(() => expect(onClose).toHaveBeenCalled());
   });

@@ -8,6 +8,7 @@ import {
   clearSessionCookies,
   setSessionCookies,
   upstreamBaseUrl,
+  type SessionTokens,
 } from "./session";
 
 /**
@@ -16,7 +17,8 @@ import {
  * Only this module knows the FastAPI host. It attaches
  * `Authorization: Bearer <at>` to every call, and when the backend answers 401
  * it rotates the refresh token via `POST /auth/refresh`, re-sends the request
- * exactly ONCE, and otherwise gives up and clears the cookies.
+ * exactly ONCE, and otherwise gives up and clears the cookies. A backend that
+ * is merely unreachable never clears them.
  */
 
 export interface UpstreamRequest {
@@ -69,27 +71,51 @@ function isTokenPair(value: unknown): value is TokenPair {
 }
 
 /**
- * Single-flight refresh (.agent/API_CONTEXT.txt §2). The backend REVOKES the
- * presented refresh token on rotation, so two concurrent refreshes would leave
- * the loser holding a dead token and log the user out. One in-flight promise is
- * therefore shared by every waiter.
- *
- * Exported so `upstream-stream.ts` reuses the SAME single-flight promise — a
- * second implementation would reintroduce the very race this prevents.
+ * Refresh outcome. Only `rejected` (the backend refused the refresh token, or
+ * there is none) ends the session; `unavailable` (backend down, timeout) keeps
+ * the cookies so a server restart never logs anyone out.
  */
-let refreshInFlight: Promise<boolean> | null = null;
+export type RefreshResult =
+  | { outcome: "ok"; tokens: SessionTokens }
+  | { outcome: "rejected" }
+  | { outcome: "unavailable" };
 
-export function refreshTokens(): Promise<boolean> {
-  refreshInFlight ??= performRefresh().finally(() => {
-    refreshInFlight = null;
+/**
+ * Single-flight refresh, keyed by the refresh token (.agent/API_CONTEXT.txt §2).
+ * The backend REVOKES the presented token on rotation, so concurrent requests
+ * carrying the same token must share one rotation. A successful result is also
+ * kept for a short grace period: a request the browser sent before it received
+ * the new cookies still carries the old token and must get the same new pair
+ * instead of a rejection.
+ *
+ * Exported so the stream/binary proxies reuse the SAME map; a second
+ * implementation would reintroduce the very race this prevents.
+ */
+const REFRESH_GRACE_MS = 30_000;
+const refreshes = new Map<string, { result: Promise<RefreshResult>; expires: number }>();
+
+export async function refreshTokens(): Promise<RefreshResult> {
+  const refreshToken = await readCookie(REFRESH_COOKIE);
+  if (!refreshToken) return { outcome: "rejected" };
+
+  const now = Date.now();
+  for (const [key, entry] of refreshes) if (entry.expires <= now) refreshes.delete(key);
+
+  const cached = refreshes.get(refreshToken);
+  if (cached) return cached.result;
+
+  const result = performRefresh(refreshToken);
+  const entry = { result, expires: Number.POSITIVE_INFINITY };
+  refreshes.set(refreshToken, entry);
+  void result.then((r) => {
+    // Only successful rotations are replayed; anything else is retried next time.
+    if (r.outcome === "ok") entry.expires = Date.now() + REFRESH_GRACE_MS;
+    else refreshes.delete(refreshToken);
   });
-  return refreshInFlight;
+  return result;
 }
 
-async function performRefresh(): Promise<boolean> {
-  const refreshToken = (await cookies()).get(REFRESH_COOKIE)?.value;
-  if (!refreshToken) return false;
-
+async function performRefresh(refreshToken: string): Promise<RefreshResult> {
   try {
     const response = await fetch(`${upstreamBaseUrl()}/auth/refresh`, {
       method: "POST",
@@ -98,29 +124,58 @@ async function performRefresh(): Promise<boolean> {
       cache: "no-store",
       signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS),
     });
+    if (response.status === 401 || response.status === 403) {
+      if (getServerEnv().API_DEBUG) console.error(`[upstream] refresh rejected (${response.status})`);
+      return { outcome: "rejected" };
+    }
     if (!response.ok) {
-      if (getServerEnv().API_DEBUG) {
-        console.error(`[upstream] refresh failed with status ${response.status}`);
-      }
-      return false;
+      console.error(`[upstream] refresh failed with status ${response.status}`);
+      return { outcome: "unavailable" };
     }
 
     const payload: unknown = await response.json();
     if (!isTokenPair(payload)) {
       console.error("[upstream] refresh returned a malformed Token payload");
-      return false;
+      return { outcome: "unavailable" };
     }
-
-    await setSessionCookies({
-      accessToken: payload.access_token,
-      refreshToken: payload.refresh_token,
-    });
-    return true;
+    return {
+      outcome: "ok",
+      tokens: { accessToken: payload.access_token, refreshToken: payload.refresh_token },
+    };
   } catch (error) {
     console.error("[upstream] refresh request failed:", error);
-    return false;
+    return { outcome: "unavailable" };
   }
 }
+
+export const SESSION_EXPIRED_MESSAGE = "Your session has expired. Please sign in again.";
+
+/** The session is over: drop the cookies and answer 401 (the client then logs out). */
+export async function endSession(): Promise<never> {
+  await clearSessionCookies();
+  throw new HttpError("unauthorized", 401, SESSION_EXPIRED_MESSAGE);
+}
+
+/**
+ * Rotate the session and return the new access token, writing the new cookies
+ * on THIS request's response (every waiter does, not only the one that ran the
+ * rotation). Rejected: cookies cleared + 401. Backend unreachable: 503 and the
+ * cookies are kept.
+ */
+export async function refreshSession(): Promise<string> {
+  const result = await refreshTokens();
+  if (result.outcome === "ok") {
+    await setSessionCookies(result.tokens);
+    return result.tokens.accessToken;
+  }
+  if (result.outcome === "rejected") return endSession();
+  throw new HttpError(
+    "upstream",
+    503,
+    "Couldn't reach the server to renew your session. Try again in a moment.",
+  );
+}
+
 function requestInit(request: UpstreamRequest, accessToken: string | null): RequestInit {
   const headers: Record<string, string> = { Accept: "application/json", ...request.headers };
 
@@ -163,32 +218,19 @@ export async function callUpstream<T = unknown>(
     return assertOk<T>(request, await safeFetch(request, url, null));
   }
 
-  let accessToken = await readCookie(ACCESS_COOKIE);
-  if (!accessToken) {
-    // No access cookie: a refresh may still rescue the session.
-    if (!(await refreshTokens())) throw new HttpError("unauthorized", 401, "Not signed in.");
-    accessToken = await readCookie(ACCESS_COOKIE);
-    if (!accessToken) throw new HttpError("unauthorized", 401, "Not signed in.");
-  }
+  // No access cookie (it lapses after ~30 min): the refresh cookie renews it.
+  let accessToken = (await readCookie(ACCESS_COOKIE)) ?? (await refreshSession());
 
   let response = await safeFetch(request, url, accessToken);
   if (response.status !== 401) return assertOk<T>(request, response);
 
   // 401: rotate once, then retry the upstream call ONCE.
-  const rotated = await rotateOrGiveUp();
-  if (rotated) {
-    response = await safeFetch(request, url, (await readCookie(ACCESS_COOKIE)) ?? "");
-    if (response.status !== 401) return assertOk<T>(request, response);
-  }
+  accessToken = await refreshSession();
+  response = await safeFetch(request, url, accessToken);
+  if (response.status !== 401) return assertOk<T>(request, response);
 
-  // Second 401 (or a failed refresh): the session is unrecoverable.
-  await clearSessionCookies();
-  throw new HttpError("unauthorized", 401, "Your session has expired. Please sign in again.");
-}
-
-async function rotateOrGiveUp(): Promise<boolean> {
-  if (await refreshTokens()) return Boolean(await readCookie(ACCESS_COOKIE));
-  return false;
+  // Still 401 with a freshly issued token: the session is unrecoverable.
+  return endSession();
 }
 
 async function safeFetch(

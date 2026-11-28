@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { authKeys } from "@/modules/auth/api";
 
-import { getMe, getSession, updateUserStatus, userKeys } from "./api";
+import { getMe, getSession, updateMe, updateUserStatus, userKeys, type ModelSource } from "./api";
 import type { User } from "@/modules/auth/schemas";
 
 /** Users module hooks (.agent/phase_2.txt item 17). */
@@ -26,6 +26,24 @@ export function useMe() {
     queryKey: userKeys.me,
     queryFn: ({ signal }) => getMe(signal),
     staleTime: 60_000,
+  });
+}
+
+/**
+ * Switch between platform models and the user's own providers/models. Every
+ * model list (registry, chat pickers, widgets, campaigns) depends on it, so
+ * all LLM and chat queries refetch.
+ */
+export function useUpdateModelSource() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (source: ModelSource) => updateMe({ model_source: source }),
+    onSuccess: (updated: User) => {
+      queryClient.setQueryData(userKeys.me, updated);
+      void queryClient.invalidateQueries({ queryKey: userKeys.session });
+      void queryClient.invalidateQueries({ queryKey: ["llm"] });
+      void queryClient.invalidateQueries({ queryKey: ["chat"] });
+    },
   });
 }
 

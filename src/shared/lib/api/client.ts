@@ -1,4 +1,5 @@
 import { ApiError, isApiErrorCode, defaultMessageForCode, codeForStatus } from "./error";
+import { handleUnauthorized } from "./session-lost";
 
 /**
  * Browser fetch wrapper for the same-origin BFF (.agent/API_CONTEXT.txt §1).
@@ -143,6 +144,7 @@ export async function apiFetch(path: string, options: ApiRequestOptions = {}): P
   if (!response.ok) {
     const envelope = await readEnvelope(response);
     const code = isApiErrorCode(envelope.code) ? envelope.code : codeForStatus(response.status);
+    if (code === "unauthorized") handleUnauthorized(path);
     throw new ApiError(
       code,
       envelope.message?.trim() || defaultMessageForCode(code),

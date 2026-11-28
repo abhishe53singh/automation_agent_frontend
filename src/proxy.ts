@@ -14,7 +14,7 @@ import { embedPageKey, isPublicEmbedPath } from "@/shared/lib/embed-widget";
  * The session check is deliberately cookie-only — no upstream round trip — and
  * `next/headers` (and therefore the session helpers under src/server) is not
  * used here. The one exception is the public widget page, whose framing policy
- * is resolved from the widget's public config (src/server/embed-frame-policy). `at` is inlined here instead of imported
+ * is resolved from the widget's public config (src/server/embed-frame-policy). `at`/`rt` are inlined here instead of imported
  * from src/server/session for that reason; keep the two in sync.
  *
  * A *stale* token is caught by the BFF itself, which refreshes once or answers
@@ -23,6 +23,7 @@ import { embedPageKey, isPublicEmbedPath } from "@/shared/lib/embed-widget";
  */
 
 const ACCESS_COOKIE = "at";
+const REFRESH_COOKIE = "rt";
 
 const AUTH_ROUTES = ["/login", "/register", "/forgot-password", "/reset-password"];
 
@@ -69,7 +70,12 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     return response;
   }
 
-  const hasSession = Boolean(request.cookies.get(ACCESS_COOKIE)?.value);
+  // Either cookie counts: the access cookie lapses after ~30 min, but the
+  // persistent refresh cookie lets the BFF mint a new one on the first API call.
+  // Only a manual logout or a rejected (tampered/revoked) refresh token clears it.
+  const hasSession = Boolean(
+    request.cookies.get(ACCESS_COOKIE)?.value || request.cookies.get(REFRESH_COOKIE)?.value,
+  );
   const isAuthRoute = AUTH_ROUTES.includes(pathname);
 
   // Signed-in users have no reason to see the auth pages.

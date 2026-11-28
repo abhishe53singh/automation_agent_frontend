@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Route } from "next";
 import Link from "next/link";
 
 import { LlmSettings } from "@/modules/llm/components/LlmSettings";
@@ -9,8 +9,8 @@ export const metadata: Metadata = { title: "Models & providers" };
 export default function LlmSettingsPage() {
   return (
     <div className="space-y-4">
-      <Link href="/settings" className="text-sm text-muted-foreground hover:text-foreground">
-        ← All settings
+      <Link href={"/settings/preferences" as Route} className="text-sm text-muted-foreground hover:text-foreground">
+        ← Preferences
       </Link>
       <LlmSettings />
     </div>

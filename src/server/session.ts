@@ -6,7 +6,7 @@ import { getServerEnv } from "@/config/env";
  * httpOnly session cookies (.agent/phase_2.txt item 10).
  *
  *   at — backend access JWT (~30 min), forwarded as `Authorization: Bearer`
- *   rt — backend refresh token (7 d default), rotates on every refresh
+ *   rt — backend refresh token (persistent, ~10 y), rotates on every refresh
  *
  * Both are httpOnly + sameSite=lax + secure in production, so no token is ever
  * reachable from client JavaScript (no localStorage/sessionStorage either).
@@ -17,8 +17,13 @@ export const REFRESH_COOKIE = "rt";
 
 /** Mirrors the backend's ACCESS_TOKEN_EXPIRE_MINUTES default. */
 const ACCESS_MAX_AGE_SECONDS = 30 * 60;
-/** Mirrors the backend's REFRESH_TOKEN_EXPIRE_DAYS default. */
-const REFRESH_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
+/**
+ * Persistent login: the backend refresh token lasts ~10 years, but browsers cap
+ * cookie lifetime at 400 days. The cookie is re-set on every rotation (each
+ * ~30 min of activity), so in practice it never lapses — the session ends only
+ * on manual logout or when the backend rejects the token (tampered/revoked).
+ */
+const REFRESH_MAX_AGE_SECONDS = 400 * 24 * 60 * 60;
 
 export interface SessionTokens {
   accessToken: string;
