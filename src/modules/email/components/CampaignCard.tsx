@@ -9,6 +9,7 @@ import { Button } from "@/shared/ui/Button";
 
 import type { EmailCampaignOut } from "../schemas";
 import { useStartEmailCampaign, usePauseEmailCampaign, useResumeEmailCampaign, useCloneEmailCampaign } from "../hooks";
+import { tracksOpens } from "@/modules/email/tracking";
 
 interface CampaignCardProps {
   campaign: EmailCampaignOut;
@@ -27,6 +28,8 @@ export function CampaignCard({ campaign, onDelete }: CampaignCardProps) {
   const openRate = campaign.delivered_count > 0
     ? Math.round((campaign.opened_count / campaign.delivered_count) * 100)
     : 0;
+
+  const showOpens = tracksOpens(campaign);
 
   const replyRate = campaign.delivered_count > 0
     ? Math.round((campaign.replied_count / campaign.delivered_count) * 100)
@@ -83,19 +86,21 @@ export function CampaignCard({ campaign, onDelete }: CampaignCardProps) {
         </div>
 
         {/* Quick Stats Grid */}
-        <div className="grid grid-cols-3 gap-2 pt-2 text-center text-xs">
+        <div className={`grid gap-2 pt-2 text-center text-xs ${showOpens ? "grid-cols-3" : "grid-cols-2"}`}>
           <div className="rounded-md border border-border/40 bg-muted/20 p-2">
             <span className="text-[10px] text-muted-foreground flex items-center justify-center gap-1">
               <Send className="h-2.5 w-2.5" /> Sent
             </span>
             <span className="font-bold text-foreground text-sm">{campaign.sent_count}</span>
           </div>
-          <div className="rounded-md border border-border/40 bg-muted/20 p-2">
-            <span className="text-[10px] text-muted-foreground flex items-center justify-center gap-1">
-              <Eye className="h-2.5 w-2.5" /> Opened
-            </span>
-            <span className="font-bold text-foreground text-sm">{openRate}%</span>
-          </div>
+          {showOpens ? (
+            <div className="rounded-md border border-border/40 bg-muted/20 p-2">
+              <span className="text-[10px] text-muted-foreground flex items-center justify-center gap-1">
+                <Eye className="h-2.5 w-2.5" /> Opened
+              </span>
+              <span className="font-bold text-foreground text-sm">{openRate}%</span>
+            </div>
+          ) : null}
           <div className="rounded-md border border-border/40 bg-muted/20 p-2">
             <span className="text-[10px] text-muted-foreground flex items-center justify-center gap-1">
               <MessageSquare className="h-2.5 w-2.5" /> Replied

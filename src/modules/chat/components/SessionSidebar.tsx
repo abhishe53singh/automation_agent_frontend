@@ -11,9 +11,10 @@ import type { ChatSession } from "../schemas";
  * The session sidebar (items 31, 35).
  *
  * Selection is route-driven (`?session=`), so the open chat is linkable and the
- * browser's back button walks the history of opened chats. Archived chats are
- * hidden until explicitly requested — upstream only returns them on an
- * explicit `include_archived=true`.
+ * browser's back button walks the history of opened chats. "Show archived
+ * chats" switches the list to a SEPARATE view of archived chats only; the
+ * regular list never mixes them in (upstream returns them only on an explicit
+ * `include_archived=true`).
  */
 export interface SessionSidebarProps {
   projectId?: string;
@@ -71,7 +72,7 @@ export function SessionSidebar({
   const [search, setSearch] = React.useState("");
   const sessions = useSessions({ projectId, includeArchived: showArchived });
 
-  const rawList = sessions.data ?? [];
+  const rawList = React.useMemo(() => sessions.data ?? [], [sessions.data]);
   const filteredList = React.useMemo(() => {
     if (!search.trim()) return rawList;
     const term = search.toLowerCase();
@@ -80,14 +81,22 @@ export function SessionSidebar({
     );
   }, [rawList, search]);
 
-  const active = filteredList.filter((session) => !session.archived_at);
-  const archived = filteredList.filter((session) => session.archived_at);
-  const dateGroups = React.useMemo(() => groupSessionsByDate(active), [active]);
+  // One list at a time: regular chats, or (toggle on) archived chats only.
+  const visible = React.useMemo(
+    () =>
+      filteredList.filter((session) =>
+        showArchived ? Boolean(session.archived_at) : !session.archived_at,
+      ),
+    [filteredList, showArchived],
+  );
+  const dateGroups = React.useMemo(() => groupSessionsByDate(visible), [visible]);
 
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center justify-between gap-2 border-b border-border p-3">
-        <h2 className="text-sm font-semibold text-foreground">Chats</h2>
+        <h2 className="text-sm font-semibold text-foreground">
+          {showArchived ? "Archived chats" : "Chats"}
+        </h2>
         {onNewChat ? (
           <button
             type="button"
@@ -118,9 +127,13 @@ export function SessionSidebar({
               <div key={index} className="h-9 animate-pulse rounded-md bg-muted/50" />
             ))}
           </div>
-        ) : filteredList.length === 0 ? (
+        ) : visible.length === 0 ? (
           <p className="px-2 py-6 text-center text-sm text-muted-foreground">
-            {search ? "No chats match your filter." : "No chats yet. Create one to get started."}
+            {search
+              ? "No chats match your filter."
+              : showArchived
+                ? "No archived chats."
+                : "No chats yet. Create one to get started."}
           </p>
         ) : (
           <>
@@ -142,23 +155,6 @@ export function SessionSidebar({
               </div>
             ))}
 
-            {archived.length > 0 ? (
-              <div className="mt-2 border-t border-border pt-2">
-                <p className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  Archived
-                </p>
-                <ul className="space-y-0.5">
-                  {archived.map((session) => (
-                    <SessionRow
-                      key={session.id}
-                      session={session}
-                      isActive={session.id === activeSessionId}
-                      onSelect={onSelect}
-                    />
-                  ))}
-                </ul>
-              </div>
-            ) : null}
           </>
         )}
       </nav>

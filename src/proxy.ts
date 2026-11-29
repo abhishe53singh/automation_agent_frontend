@@ -70,7 +70,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     return response;
   }
 
-  // Either cookie counts: the access cookie lapses after ~30 min, but the
+  // Either cookie counts: the access cookie is long-lived (no 30-min cap), and the
   // persistent refresh cookie lets the BFF mint a new one on the first API call.
   // Only a manual logout or a rejected (tampered/revoked) refresh token clears it.
   const hasSession = Boolean(

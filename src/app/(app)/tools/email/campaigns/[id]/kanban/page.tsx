@@ -16,9 +16,12 @@ export default function CampaignKanbanSubTabPage({ params }: PageProps) {
   const { id } = use(params);
   const { data: kanbanData, isLoading, refetch, isRefetching } = useEmailCampaignKanban(id);
 
+  // Desktop: fill the window exactly (same math as the campaign inbox: 8rem =
+  // shell padding 48 + campaign bar 56 + content top padding 24; -mb-6 cancels
+  // the bottom padding) so the page never scrolls; columns scroll inside.
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="flex flex-col gap-6 lg:-mb-6 lg:h-[calc(100dvh-8rem)]">
+      <div className="flex shrink-0 flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold tracking-tight text-foreground">
             Lead Pipeline (Kanban)
@@ -54,7 +57,9 @@ export default function CampaignKanbanSubTabPage({ params }: PageProps) {
           <Skeleton className="h-96 w-full" />
         </div>
       ) : (
-        <KanbanBoard campaignId={id} kanbanData={kanbanData} />
+        <div className="lg:min-h-0 lg:flex-1">
+          <KanbanBoard campaignId={id} kanbanData={kanbanData} />
+        </div>
       )}
     </div>
   );

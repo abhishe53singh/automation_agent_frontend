@@ -114,6 +114,7 @@ export function SendLogTable({ campaignId, sends }: SendLogTableProps) {
         campaignId={campaignId}
         sendId={openSend?.id ?? null}
         leadLabel={openSend?.lead_name || openSend?.lead_email}
+        leadId={openSend?.lead_id ?? null}
         onClose={() => setOpenSend(null)}
       />
     </Card>

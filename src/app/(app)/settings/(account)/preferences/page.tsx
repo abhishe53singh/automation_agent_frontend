@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { ModelSourceSetting } from "@/modules/llm/components/ModelSourceSetting";
+import { SurfaceColorSettings } from "@/shared/components/SurfaceColorSettings";
 import { ThemeToggle } from "@/shared/components/ThemeToggle";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/Card";
 
@@ -22,8 +23,18 @@ export default function PreferencesPage() {
             Light, dark or follow the system preference. Stored locally, applied instantly.
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-5">
           <ThemeToggle />
+          <div className="space-y-2">
+            <div>
+              <h3 className="text-sm font-medium text-foreground">Colors</h3>
+              <p className="text-sm text-muted-foreground">
+                Page background and card color for each theme. Pick a color or type a hex code;
+                saved to your account. Unchanged colors use the defaults.
+              </p>
+            </div>
+            <SurfaceColorSettings />
+          </div>
         </CardContent>
       </Card>
 

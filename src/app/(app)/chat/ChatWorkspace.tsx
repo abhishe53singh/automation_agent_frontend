@@ -4,12 +4,13 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { Route } from "next";
-import { Menu, MessageSquarePlus, Paperclip, Send, Sparkles } from "lucide-react";
+import { Menu, MessageSquarePlus, Send, Sparkles } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { ChatFilesPanel } from "@/modules/chat/components/ChatFilesPanel";
-import { Composer } from "@/modules/chat/components/Composer";
+import { Composer, RoundModelPicker } from "@/modules/chat/components/Composer";
+import { ChatInputRow } from "@/modules/chat/components/ChatInputRow";
 import { Conversation } from "@/modules/chat/components/Conversation";
 import { ModelSetEditor } from "@/modules/chat/components/ModelSetEditor";
 import { SessionSidebar } from "@/modules/chat/components/SessionSidebar";
@@ -45,9 +46,15 @@ import {
 import { sessionLabel, type ChatSession, type ChatTurn } from "@/modules/chat/schemas";
 import { useModels } from "@/modules/llm/hooks";
 import { deriveTitle } from "@/modules/chat/derive-title";
-import { Button, Drawer, EmptyState, Textarea } from "@/shared/ui";
+import { Button, Drawer, EmptyState } from "@/shared/ui";
 import { PanelSkeleton } from "@/shared/ui/AsyncBoundary";
 import { isApiError } from "@/shared/lib/api";
+
+/** Chat names in the header: at most 30 characters, then an ellipsis. */
+const TITLE_MAX_CHARS = 30;
+function shortTitle(title: string): string {
+  return title.length > TITLE_MAX_CHARS ? `${title.slice(0, TITLE_MAX_CHARS).trimEnd()}…` : title;
+}
 
 export interface ChatWorkspaceProps {
   projectId?: string;
@@ -83,9 +90,12 @@ export function ChatWorkspace({ projectId, sessionId }: ChatWorkspaceProps = {})
   }, [basePath, router]);
 
   return (
-    <div className="flex h-[calc(100dvh-7.5rem)] min-h-[30rem] gap-4">
+    // Tighter than other pages: the negative margin halves the shell's main
+    // padding (p-4 / lg:p-6). Height fills the viewport exactly: mobile =
+    // 3.5rem top bar + 2 x 0.5rem; desktop = no top bar, 2 x 0.75rem.
+    <div className="-m-2 flex h-[calc(100dvh-4.5rem)] min-h-[30rem] gap-3 lg:-m-3 lg:h-[calc(100dvh-1.5rem)]">
       {/* Desktop sidebar list */}
-      <aside className="hidden w-72 shrink-0 overflow-hidden rounded-lg border border-border bg-card lg:block">
+      <aside className="hidden w-72 shrink-0 overflow-hidden rounded-lg border border-border bg-background lg:block">
         <SessionSidebar
           projectId={projectId}
           activeSessionId={sessionId ?? null}
@@ -111,7 +121,9 @@ export function ChatWorkspace({ projectId, sessionId }: ChatWorkspaceProps = {})
       </Drawer>
 
       {/* Main Conversation or Empty Composer area */}
-      <section className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card">
+      {/* Panels use the page surface in both themes; only the answer cards
+          inside are bg-card, so the cards stand out from the panel. */}
+      <section className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-background">
         {!sessionId ? (
           <EmptyWorkspace
             projectId={projectId}
@@ -360,7 +372,7 @@ function EmptyWorkspace({
   return (
     <div className="flex h-full flex-col">
       {/* Header with mobile menu button */}
-      <header className="flex h-14 shrink-0 items-center justify-between border-b border-border px-4">
+      <header className="flex h-12 shrink-0 items-center justify-between border-b border-border px-3">
         <div className="flex items-center gap-2">
           <Button
             type="button"
@@ -372,7 +384,20 @@ function EmptyWorkspace({
           >
             <Menu className="size-4" />
           </Button>
-          <span className="text-sm font-medium text-foreground">New chat</span>
+          <span className="shrink-0 text-sm font-medium text-foreground">New chat</span>
+          <ModelMultiSelect
+            options={modelOptions}
+            allIds={activeModelIds}
+            value={modelSelection}
+            onChange={(next) => {
+              setModelSelection(next);
+              setError(undefined);
+            }}
+            allLabel="All active models"
+            disabled={activeModels.length === 0 || isSubmitting}
+            side="bottom"
+            className="w-44 sm:w-52"
+          />
         </div>
       </header>
 
@@ -418,7 +443,7 @@ function EmptyWorkspace({
       </div>
 
       {/* Composer at bottom */}
-      <div className="border-t border-border p-4">
+      <div className="border-t border-border p-3">
         <form
           onSubmit={handleFirstSend}
           className={cn(
@@ -463,12 +488,21 @@ function EmptyWorkspace({
             onRemoveStyleProfile={() => setStyleProfileId(null)}
           />
           <AttachmentChips items={draft.items} onRemove={draft.remove} disabled={isSubmitting} />
-          <Textarea
+          {error ? (
+            <p role="alert" className="text-xs text-destructive">
+              {error}
+            </p>
+          ) : null}
+          {uploadingCount > 0 ? (
+            <p role="status" className="text-xs text-muted-foreground">
+              Uploading {uploadingCount} file{uploadingCount === 1 ? "" : "s"} and reading them…
+            </p>
+          ) : null}
+
+          <ChatInputRow
             value={content}
             onChange={(e) => setContent(e.target.value)}
             disabled={isSubmitting || activeModels.length === 0}
-            rows={2}
-            maxRows={6}
             placeholder={
               activeModels.length > 0
                 ? `Ask ${activeModels.length} model${activeModels.length === 1 ? "" : "s"}…`
@@ -488,44 +522,8 @@ function EmptyWorkspace({
                 handleFirstSend();
               }
             }}
-          />
-
-          {error ? (
-            <p role="alert" className="text-xs text-destructive">
-              {error}
-            </p>
-          ) : null}
-          {uploadingCount > 0 ? (
-            <p role="status" className="text-xs text-muted-foreground">
-              Uploading {uploadingCount} file{uploadingCount === 1 ? "" : "s"} and reading them…
-            </p>
-          ) : null}
-
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-2">
-              <ModelMultiSelect
-                options={modelOptions}
-                allIds={activeModelIds}
-                value={modelSelection}
-                onChange={(next) => {
-                  setModelSelection(next);
-                  setError(undefined);
-                }}
-                allLabel="All active models"
-                disabled={activeModels.length === 0 || isSubmitting}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                className="h-8 w-8"
-                aria-label="Attach files"
-                title="Attach files or images (only this chat uses them)"
-                onClick={openFileDialog}
-                disabled={isSubmitting}
-              >
-                <Paperclip aria-hidden />
-              </Button>
+            leading={
+              // Attach files lives in this "+" menu (no separate paperclip).
               <AgentPicker
                 onAttachFiles={openFileDialog}
                 agents={agents.data}
@@ -548,18 +546,19 @@ function EmptyWorkspace({
                 onStyleProfileChange={setStyleProfileId}
                 disabled={isSubmitting}
               />
-            </div>
-
-            <Button
-              type="submit"
-              size="sm"
-              loading={isSubmitting}
-              disabled={!content.trim() || activeModels.length === 0}
-            >
-              <Send aria-hidden />
-              Send
-            </Button>
-          </div>
+            }
+            trailing={
+              <Button
+                type="submit"
+                size="sm"
+                loading={isSubmitting}
+                disabled={!content.trim() || activeModels.length === 0}
+              >
+                <Send aria-hidden />
+                Send
+              </Button>
+            }
+          />
         </form>
       </div>
     </div>
@@ -586,6 +585,10 @@ function OpenChat({
   );
   const streamingTurnId = streaming?.turnId ?? null;
   const [branchFrom, setBranchFrom] = React.useState<ChatTurn | null>(null);
+  /** Per-message model pick (header picker); null = the chat's enabled set. */
+  const [roundModels, setRoundModels] = React.useState<string[] | null>(null);
+  /** The "Models" dialog, also opened by the "+" inside the header picker. */
+  const [modelSetOpen, setModelSetOpen] = React.useState(false);
   const stream = useTurnStream(session.id, streamingTurnId, streaming?.attempt ?? 0);
 
   const followTurn = React.useCallback((turnId: string) => {
@@ -636,7 +639,7 @@ function OpenChat({
 
   return (
     <>
-      <header className="flex h-14 shrink-0 items-center justify-between border-b border-border px-4">
+      <header className="flex h-12 shrink-0 items-center justify-between border-b border-border px-3">
         <div className="flex min-w-0 items-center gap-2">
           <Button
             type="button"
@@ -649,16 +652,25 @@ function OpenChat({
             <Menu className="size-4" />
           </Button>
           <div className="min-w-0">
-            <h1 className="truncate text-sm font-semibold text-foreground">
-              {sessionLabel(session)}
+            <h1
+              className="truncate text-sm font-semibold text-foreground"
+              title={sessionLabel(session)}
+            >
+              {shortTitle(sessionLabel(session))}
             </h1>
             <StreamIndicator state={stream.state} />
           </div>
+          <RoundModelPicker
+            session={session}
+            value={roundModels}
+            onChange={setRoundModels}
+            onManageModels={() => setModelSetOpen(true)}
+          />
         </div>
 
         <div className="flex items-center gap-2">
           <ChatFilesPanel sessionId={session.id} />
-          <ModelSetEditor session={session} />
+          <ModelSetEditor session={session} open={modelSetOpen} onOpenChange={setModelSetOpen} />
           <Button
             type="button"
             variant="outline"
@@ -672,7 +684,7 @@ function OpenChat({
         </div>
       </header>
 
-      <div className="flex-1 overflow-y-auto p-4">
+      <div className="flex-1 overflow-y-auto p-3">
         <Conversation
           session={session}
           turns={allTurns}
@@ -685,12 +697,13 @@ function OpenChat({
         />
       </div>
 
-      <div className="px-4 pb-4">
+      <div className="px-3 pb-3">
         <Composer
           session={session}
           branchFrom={branchFrom}
           onCancelBranch={() => setBranchFrom(null)}
           streamState={stream.state}
+          modelSelection={roundModels}
           onSubmitted={(turn) => {
             followTurn(turn.id);
             setBranchFrom(null);

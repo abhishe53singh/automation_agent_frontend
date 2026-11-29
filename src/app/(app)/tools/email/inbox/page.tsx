@@ -178,8 +178,12 @@ export default function UnifiedInboxPage() {
       ) : !messages || messages.length === 0 ? (
         <EmptyState
           icon={<Inbox className="h-10 w-10 text-muted-foreground" />}
-          title="Inbox is empty"
-          description="When recipients reply to your outreach emails, responses will appear here categorized as Interested, OOO, or Unsubscribe."
+          title={search.trim() ? "No replies match your search" : "Inbox is empty"}
+          description={
+            search.trim()
+              ? `Nothing matches "${search.trim()}". Try another sender or subject, or clear the search.`
+              : "When recipients reply to your outreach emails, responses will appear here categorized as Interested, OOO, or Unsubscribe."
+          }
         />
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 h-[720px]">

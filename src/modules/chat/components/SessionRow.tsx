@@ -59,7 +59,7 @@ export function SessionRow({
         onClick={() => onSelect(session.id)}
         aria-current={isActive ? "page" : undefined}
         className={cn(
-          "flex w-full items-center gap-2 rounded-md px-2 py-2 pr-20 text-left transition-colors",
+          "flex w-full items-center gap-2 rounded-md px-2 py-1.5 pr-20 text-left transition-colors",
           isActive ? "bg-accent text-accent-foreground" : "text-foreground hover:bg-accent/60",
         )}
       >

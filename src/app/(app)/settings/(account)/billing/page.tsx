@@ -205,7 +205,7 @@ export default function BillingUsagePage() {
 
           <Card className="overflow-hidden">
             <div className="px-4 py-3 border-b border-border text-sm font-semibold text-foreground">
-              Recent activity <span className="font-normal text-muted-foreground">(last 25)</span>
+              Recent activity <span className="font-normal text-muted-foreground">(last 15)</span>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-xs">

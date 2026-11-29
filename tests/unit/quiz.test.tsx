@@ -17,6 +17,10 @@ vi.mock("@/modules/chat/hooks", () => ({
 vi.mock("@/modules/agents/hooks", () => ({
   useAgents: () => ({ data: [], isPending: false, error: null, refetch: vi.fn() }),
 }));
+vi.mock("@/modules/personas/hooks", () => ({
+  useCharacters: () => ({ data: [], isPending: false, error: null, refetch: vi.fn() }),
+  useStyleProfiles: () => ({ data: [], isPending: false, error: null, refetch: vi.fn() }),
+}));
 
 const fence = (lang: string, body: string) => `\`\`\`${lang}\n${body}\n\`\`\``;
 

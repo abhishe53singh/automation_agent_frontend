@@ -6,6 +6,7 @@
 @import "../styles/theme.css";
 @import "../styles/rich-content.css";
 @import "../styles/motion.css";
+@import "../styles/scrollbars.css";
 
 /* Tailwind v4 defaults its `dark:` variant to prefers-color-scheme. We use
    next-themes, which toggles a `.dark` class on <html> instead, so the variant

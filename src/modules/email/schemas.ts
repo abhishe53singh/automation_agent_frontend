@@ -182,6 +182,11 @@ export const EmailCampaignOutSchema = z.object({
   ai_model_id: z.string().uuid().nullable().optional(),
   /** "html" = styled HTML with open/click tracking; "plain" = plain text only. */
   email_format: z.enum(["html", "plain"]).optional().default("html"),
+  /** Open tracking (pixel) and click tracking (links), each off by default; styled HTML only. */
+  track_opens: z.boolean().optional().default(false),
+  track_clicks: z.boolean().optional().default(false),
+  /** False when the backend has no public tracking URL configured. */
+  tracking_available: z.boolean().optional().default(false),
   /** Per-lead research before AI-written emails (0 = off). */
   ai_research_searches: z.number().optional().default(1),
   ai_research_pages: z.number().optional().default(1),

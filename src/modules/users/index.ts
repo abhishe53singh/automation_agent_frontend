@@ -8,6 +8,6 @@ export {
   type ModelSource,
   type SessionResponse,
 } from "./api";
-export { useMe, useSessionQuery, useUpdateModelSource, useUpdateUserStatus } from "./hooks";
+export { useMe, useSessionQuery, useUpdateModelSource, useUpdateSurfaceColors, useUpdateUserStatus } from "./hooks";
 export { AdminStatusControl } from "./components/AdminStatusControl";
 export { ProfileCard } from "./components/ProfileCard";

@@ -1,6 +1,8 @@
 "use client";
 
+import type { ReactNode } from "react";
 import Link from "next/link";
+import type { Route } from "next";
 import { usePathname } from "next/navigation";
 import {
   LayoutDashboard,
@@ -17,9 +19,19 @@ import { cn } from "@/shared/lib/cn";
 
 interface CampaignSubTabsProps {
   campaignId: string;
+  /** Replaces the "Overview" text (the campaign name in the combined bar). */
+  overviewLabel?: ReactNode;
+  /** Before the tabs (Back). */
+  leading?: ReactNode;
+  /** After the tabs, at the right end (actions, AI model). */
+  trailing?: ReactNode;
 }
 
-export function CampaignSubTabs({ campaignId }: CampaignSubTabsProps) {
+/**
+ * The campaign's single top bar: [leading] tabs ... [trailing]. The first tab
+ * (Overview) can carry the campaign name instead of the word "Overview".
+ */
+export function CampaignSubTabs({ campaignId, overviewLabel, leading, trailing }: CampaignSubTabsProps) {
   const pathname = usePathname();
   const basePath = `/tools/email/campaigns/${campaignId}`;
 
@@ -43,8 +55,11 @@ export function CampaignSubTabs({ campaignId }: CampaignSubTabsProps) {
   };
 
   return (
-    <div className="border-b border-border bg-card/20 px-6">
-      <nav className="flex space-x-1 overflow-x-auto scrollbar-none" aria-label="Campaign Tabs">
+    // Fixed 56px (h-14) so pages below can size themselves to the window
+    // with plain CSS (the campaign inbox does: 100dvh minus known heights).
+    <div className="flex h-14 items-center gap-2 border-b border-border bg-card/20 px-6">
+      {leading ? <div className="flex shrink-0 items-center gap-2">{leading}</div> : null}
+      <nav className="flex min-w-0 flex-1 self-stretch space-x-1 overflow-x-auto scrollbar-none" aria-label="Campaign Tabs">
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const active = isTabActive(tab.href, tab.exact);
@@ -52,9 +67,9 @@ export function CampaignSubTabs({ campaignId }: CampaignSubTabsProps) {
           return (
             <Link
               key={tab.href}
-              href={tab.href}
+              href={tab.href as Route}
               className={cn(
-                "group flex items-center gap-2 border-b-2 px-3.5 py-3 text-sm font-medium transition-all whitespace-nowrap",
+                "group flex items-center gap-2 border-b-2 px-3.5 text-sm font-medium transition-all whitespace-nowrap",
                 active
                   ? "border-primary text-primary"
                   : "border-transparent text-muted-foreground hover:border-border hover:text-foreground"
@@ -68,11 +83,12 @@ export function CampaignSubTabs({ campaignId }: CampaignSubTabsProps) {
                     : "text-muted-foreground group-hover:text-foreground"
                 )}
               />
-              <span>{tab.label}</span>
+              {tab.exact && overviewLabel ? overviewLabel : <span>{tab.label}</span>}
             </Link>
           );
         })}
       </nav>
+      {trailing ? <div className="flex shrink-0 items-center gap-2">{trailing}</div> : null}
     </div>
   );
 }

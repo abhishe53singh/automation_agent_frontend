@@ -70,10 +70,10 @@ export function ResponseCard({
 
   return (
     <article
-      className="min-w-0 overflow-hidden rounded-lg border border-border bg-card p-4 shadow-sm"
+      className="min-w-0 overflow-hidden rounded-lg border border-border bg-card p-3 shadow-sm"
       aria-label={`Answer from ${modelName}`}
     >
-      <header className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <header className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           <span className="truncate text-sm font-medium text-foreground">{modelName}</span>
           <Badge variant={meta.variant}>
@@ -228,7 +228,7 @@ function ResponseMetrics({ response }: { response: LlmResponse }) {
   if (metrics.length === 0) return null;
 
   return (
-    <dl className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-border pt-2 text-xs text-muted-foreground">
+    <dl className="mt-2 flex flex-wrap gap-x-4 gap-y-1 border-t border-border pt-2 text-xs text-muted-foreground">
       {metrics.map((metric) => (
         <div key={metric.label} className="flex gap-1">
           <dt>{metric.label}:</dt>

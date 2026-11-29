@@ -36,10 +36,37 @@ export function getMe(signal?: AbortSignal): Promise<User> {
 }
 
 export type ModelSource = User["model_source"];
+export type SurfaceColorsInput = Partial<
+  Record<"light_bg" | "light_card" | "dark_bg" | "dark_card", string | null>
+>;
+
+/** PUT /api/users/me/avatar — set/replace the profile picture. */
+export function uploadAvatar(file: File, signal?: AbortSignal): Promise<User> {
+  const form = new FormData();
+  form.append("file", file, file.name);
+  return apiJson(
+    "/api/users/me/avatar",
+    { method: "PUT", body: form, signal, timeoutMs: TIMEOUTS.mutation },
+    (value) => parseWith(userSchema, value, "PUT /api/users/me/avatar"),
+  );
+}
+
+/** DELETE /api/users/me/avatar — back to initials. */
+export function removeAvatar(signal?: AbortSignal): Promise<User> {
+  return apiJson(
+    "/api/users/me/avatar",
+    { method: "DELETE", signal, timeoutMs: TIMEOUTS.mutation },
+    (value) => parseWith(userSchema, value, "DELETE /api/users/me/avatar"),
+  );
+}
 
 /** PATCH /api/users/me — the caller's own settings. */
 export function updateMe(
-  input: { model_source?: ModelSource; last_n_chat_messages?: number | null },
+  input: {
+    model_source?: ModelSource;
+    last_n_chat_messages?: number | null;
+    surface_colors?: SurfaceColorsInput | null;
+  },
   signal?: AbortSignal,
 ): Promise<User> {
   return apiJson(

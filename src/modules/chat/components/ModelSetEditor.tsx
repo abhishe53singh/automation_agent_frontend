@@ -19,8 +19,19 @@ import { Badge, Button, Dialog, Skeleton } from "@/shared/ui";
  *     model for future rounds while keeping it attached, so unmasking is
  *     instant and its history stays intact.
  */
-export function ModelSetEditor({ session }: { session: ChatSession }) {
-  const [open, setOpen] = React.useState(false);
+export function ModelSetEditor({
+  session,
+  open: controlledOpen,
+  onOpenChange,
+}: {
+  session: ChatSession;
+  /** Controlled open state, so other controls (the header model picker's "+") can open it. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}) {
+  const [ownOpen, setOwnOpen] = React.useState(false);
+  const open = controlledOpen ?? ownOpen;
+  const setOpen = onOpenChange ?? setOwnOpen;
   const attachedIds = new Set(session.models.map((model) => model.model_id));
   // Deleted models stay attached (so old answers keep their label) but are
   // never shown or counted as selectable.

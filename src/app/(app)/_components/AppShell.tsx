@@ -3,6 +3,7 @@
 import * as React from "react";
 
 import { BackgroundTurnWatcher } from "@/modules/chat/components/BackgroundTurnWatcher";
+import { SurfaceColorsSync } from "@/shared/components/SurfaceColorsSync";
 import { Button } from "@/shared/ui/Button";
 
 import { cn } from "@/shared/lib/cn";
@@ -89,6 +90,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <div className="flex min-h-screen bg-background text-foreground">
       {/* Announces prompts that finish while the user is elsewhere. */}
       <BackgroundTurnWatcher />
+      {/* Applies the account's custom page/card colors. */}
+      <SurfaceColorsSync />
       {/* Desktop sidebar */}
       <aside
         className={cn(

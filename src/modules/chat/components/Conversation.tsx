@@ -105,7 +105,7 @@ export function Conversation({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {turns.map((turn) => (
         <TurnBlock
           key={turn.id}
@@ -168,7 +168,7 @@ function TurnBlock({
   const hasBranches = (branches.data?.length ?? 0) > 0;
 
   return (
-    <section className="space-y-3">
+    <section className="space-y-2">
       {/* The user's message. */}
       <div className="flex justify-end">
         <div className="min-w-0 max-w-[85%] overflow-hidden rounded-lg rounded-tr-sm bg-primary px-4 py-2.5 text-sm text-primary-foreground">
@@ -183,7 +183,7 @@ function TurnBlock({
       </div>
 
       {/* One card per fan-out model. */}
-      <div className={cn("grid gap-3", turn.llm_responses.length > 1 && "lg:grid-cols-2")}>
+      <div className={cn("grid gap-2", turn.llm_responses.length > 1 && "lg:grid-cols-2")}>
         {turn.llm_responses.map((response) => {
           // A live stream row wins over the cached row for the same id.
           const current = liveResponses?.get(response.id) ?? response;
@@ -276,7 +276,7 @@ function TurnBlock({
             <Skeleton className="h-16 w-full" />
           </div>
         ) : (
-          <div className="space-y-6 border-l-2 border-border pl-4">
+          <div className="space-y-4 border-l-2 border-border pl-3">
             {children.map((child) => (
               <TurnBlock
                 key={child.id}

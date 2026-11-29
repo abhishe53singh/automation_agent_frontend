@@ -8,10 +8,17 @@ import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 
 import { useLogout, useSession } from "@/modules/auth/hooks";
+import { avatarUrl } from "@/modules/auth/schemas";
 import { ThemeToggle } from "@/shared/components/ThemeToggle";
 import { cn } from "@/shared/lib/cn";
 import { Avatar } from "@/shared/ui/Avatar";
 import { Button } from "@/shared/ui/Button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/shared/ui/DropdownMenu";
 import { Hint } from "@/shared/ui/Tooltip";
 
 import { SETTINGS_ITEM } from "../_lib/navigation";
@@ -109,19 +116,18 @@ export function SidebarFooter({
             </Hint>
             <ThemeCycleButton />
             {user ? (
-              <Hint label="Sign out" icon={<LogOut />}>
+              <SignOutConfirm onConfirm={signOut} pending={logout.isPending} withHint>
                 <Button
                   type="button"
                   variant="ghost"
                   size="icon"
                   aria-label="Sign out"
-                  onClick={signOut}
                   disabled={logout.isPending}
                   className="shrink-0"
                 >
                   <LogOut className="size-4" />
                 </Button>
-              </Hint>
+              </SignOutConfirm>
             ) : null}
           </div>
         ) : null}
@@ -148,13 +154,14 @@ export function SidebarFooter({
             aria-controls={open ? menuId : undefined}
             className={cn(
               "rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              open && "ring-2 ring-primary/60",
+              // Faint blue ring so the avatar is visible on light surfaces.
+              open ? "ring-2 ring-primary/60" : "ring-1 ring-primary/40",
             )}
           >
             {user ? (
-              <Avatar name={user.username} size="sm" />
+              <Avatar name={user.username} size="md" src={avatarUrl(user)} />
             ) : (
-              <span className="inline-flex size-7 items-center justify-center rounded-full bg-muted text-muted-foreground">
+              <span className="inline-flex size-9 items-center justify-center rounded-full bg-muted text-muted-foreground">
                 <UserRound className="size-4" />
               </span>
             )}
@@ -187,15 +194,16 @@ export function SidebarFooter({
             <ThemeToggle />
           </div>
           {user ? (
-            <button
-              type="button"
-              onClick={signOut}
-              disabled={logout.isPending}
-              className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-            >
-              <LogOut className="size-4 shrink-0" />
-              <span>Sign out</span>
-            </button>
+            <SignOutConfirm onConfirm={signOut} pending={logout.isPending}>
+              <button
+                type="button"
+                disabled={logout.isPending}
+                className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 data-[state=open]:bg-accent data-[state=open]:text-accent-foreground"
+              >
+                <LogOut className="size-4 shrink-0" />
+                <span>Sign out</span>
+              </button>
+            </SignOutConfirm>
           ) : null}
         </div>
       ) : null}
@@ -212,9 +220,14 @@ export function SidebarFooter({
         )}
       >
         {user ? (
-          <Avatar name={user.username} size="sm" />
+          <Avatar
+            name={user.username}
+            size="md"
+            src={avatarUrl(user)}
+            className="ring-1 ring-primary/40"
+          />
         ) : (
-          <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
+          <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground ring-1 ring-primary/40">
             <UserRound className="size-4" />
           </span>
         )}
@@ -237,6 +250,53 @@ export function SidebarFooter({
         />
       </button>
     </div>
+  );
+}
+
+/**
+ * Sign out is never one click: the button opens a small confirmation to its
+ * right (Cancel / Sign out), so an accidental click does nothing. Escape or a
+ * click outside also cancels. Built on the dropdown primitive, whose portal
+ * is already ignored by the footer's click-outside handler.
+ */
+function SignOutConfirm({
+  children,
+  onConfirm,
+  pending,
+  withHint = false,
+}: {
+  children: React.ReactElement;
+  onConfirm: () => void;
+  pending: boolean;
+  /** Icon-only button (collapsed rail): show a "Sign out" tooltip. */
+  withHint?: boolean;
+}) {
+  const [open, setOpen] = React.useState(false);
+  return (
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <Hint label="Sign out" icon={<LogOut />} disabled={!withHint}>
+        <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
+      </Hint>
+      <DropdownMenuContent side="right" align="end" sideOffset={8} className="w-52 p-2">
+        <p className="px-1 pb-2 text-sm font-medium text-foreground">Sign out of your account?</p>
+        <div className="flex items-center justify-end gap-1.5">
+          <DropdownMenuItem
+            className="justify-center rounded-md border border-border px-2.5 py-1 text-xs"
+            onSelect={() => setOpen(false)}
+          >
+            Cancel
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            disabled={pending}
+            className="justify-center rounded-md bg-destructive px-2.5 py-1 text-xs text-destructive-foreground focus:bg-destructive/90 focus:text-destructive-foreground"
+            onSelect={onConfirm}
+          >
+            <LogOut aria-hidden />
+            Sign out
+          </DropdownMenuItem>
+        </div>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

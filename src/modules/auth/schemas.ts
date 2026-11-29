@@ -16,10 +16,29 @@ export const userSchema = z.object({
   model_source: z.enum(["platform", "personal"]).default("platform"),
   /** User type. */
   role: z.enum(["USER", "ADMIN"]).default("USER"),
+  /** Custom page/card colors per theme mode (#rrggbb); null/missing = stock colors. */
+  surface_colors: z
+    .object({
+      light_bg: z.string().nullable().optional(),
+      light_card: z.string().nullable().optional(),
+      dark_bg: z.string().nullable().optional(),
+      dark_card: z.string().nullable().optional(),
+    })
+    .nullable()
+    .optional(),
   /** Effective admin rights: manage platform models, see the admin dashboard. */
   is_admin: z.boolean().default(false),
+  /** Profile picture: relative storage location (null = none) + cache-busting version. */
+  avatar_path: z.string().nullable().optional(),
+  avatar_version: z.number().nullable().optional(),
 });
 export type User = z.infer<typeof userSchema>;
+
+/** Image URL for the user's profile picture, or undefined to show initials. */
+export function avatarUrl(user: Pick<User, "avatar_path" | "avatar_version"> | null | undefined) {
+  if (!user?.avatar_path || user.avatar_version == null) return undefined;
+  return `/api/users/me/avatar?v=${user.avatar_version}`;
+}
 
 /** GET /api/session */
 export const sessionSchema = z.object({

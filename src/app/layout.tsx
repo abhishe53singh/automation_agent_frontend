@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 
 import { QueryProvider, ThemeProvider, Toaster } from "@/providers";
+import { OverlayScrollbars } from "@/shared/components/OverlayScrollbars";
+import { SURFACE_COLORS_BOOT_SCRIPT } from "@/shared/lib/surfaceColors";
 
 import "./globals.css";
 
@@ -35,7 +37,13 @@ export default function RootLayout({
   return (
     // suppressHydrationWarning: next-themes sets the .dark class on <html> at
     // runtime, so the server and client markup legitimately differ here.
+    // It also covers the --user-* colors the boot script below sets on <html>.
     <html lang="en" suppressHydrationWarning>
+      <head>
+        {/* Paints the signed-in user's cached page/card colors before React
+            loads (src/shared/lib/surfaceColors.ts), so there is no flash. */}
+        <script dangerouslySetInnerHTML={{ __html: SURFACE_COLORS_BOOT_SCRIPT }} />
+      </head>
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
         <ThemeProvider
           attribute="class"
@@ -46,6 +54,8 @@ export default function RootLayout({
           <QueryProvider>
             {children}
             <Toaster />
+            {/* Thin overlay scrollbars app-wide (src/styles/scrollbars.css). */}
+            <OverlayScrollbars />
           </QueryProvider>
         </ThemeProvider>
       </body>

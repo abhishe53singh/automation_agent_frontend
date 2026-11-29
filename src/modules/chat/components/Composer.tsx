@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Paperclip, Send, Square } from "lucide-react";
+import { Send, Square } from "lucide-react";
 
 import { AgentChips, AgentPicker, PersonaChips, ToolChips } from "./AgentPicker";
 import { AttachmentChips } from "./Attachments";
@@ -25,8 +25,9 @@ import { turnCreateSchema, type ChatSession, type ChatTurn } from "../schemas";
 import { toast } from "sonner";
 
 import { stopSessionGeneration } from "../api";
-import { Button, Textarea } from "@/shared/ui";
+import { Button } from "@/shared/ui";
 import { ModelMultiSelect } from "./ModelMultiSelect";
+import { ChatInputRow } from "./ChatInputRow";
 import type { StreamState } from "../use-turn-stream";
 import { useComposerAttachments } from "../use-composer-attachments";
 import { cn } from "@/shared/lib/cn";
@@ -52,6 +53,57 @@ export interface ComposerProps {
   /** Live state of the active stream: shows Stop while models are answering. */
   streamState: StreamState;
   onSubmitted?: (turn: ChatTurn) => void;
+  /**
+   * Per-message model pick from the header's <RoundModelPicker>; null or
+   * omitted = the chat's enabled set.
+   */
+  modelSelection?: string[] | null;
+}
+
+/** Models still usable in this chat (deleted models leave every selection). */
+function usableSessionModels(session: ChatSession) {
+  return session.models.filter((attached) => attached.model?.effective_status !== "deleted");
+}
+
+/**
+ * The per-message model picker, shown in the chat header next to the title.
+ * null = the chat's enabled set.
+ */
+export function RoundModelPicker({
+  session,
+  value,
+  onChange,
+  onManageModels,
+}: {
+  session: ChatSession;
+  value: string[] | null;
+  onChange: (next: string[] | null) => void;
+  /** Opens the chat's model set editor (the "+" beside "All enabled models"). */
+  onManageModels?: () => void;
+}) {
+  const usableModels = usableSessionModels(session);
+  const enabledIds = usableModels.filter((m) => m.is_enabled).map((m) => m.model_id);
+  const overrideGone =
+    value !== null && value.some((id) => !usableModels.some((m) => m.model_id === id));
+  const options = usableModels.map((attached) => ({
+    id: attached.model_id,
+    label: attached.model?.display_name?.trim() || attached.model?.name || "Model",
+    note: attached.is_enabled ? undefined : "(disabled)",
+  }));
+  return (
+    <ModelMultiSelect
+      options={options}
+      allIds={enabledIds}
+      // A deleted pick never silently swaps: show "none" so the user re-picks.
+      value={overrideGone ? [] : value}
+      onChange={onChange}
+      allLabel="All enabled models"
+      disabled={usableModels.length === 0}
+      side="bottom"
+      className="w-44 sm:w-52"
+      onManageModels={onManageModels}
+    />
+  );
 }
 
 export function Composer({
@@ -60,6 +112,7 @@ export function Composer({
   onCancelBranch,
   streamState,
   onSubmitted,
+  modelSelection: controlledSelection,
 }: ComposerProps) {
   const [stopping, setStopping] = React.useState(false);
   /**
@@ -81,7 +134,13 @@ export function Composer({
   const [content, setContent] = React.useState("");
   const [error, setError] = React.useState<string | undefined>();
   /** Per-round model pick; null means "use the session's enabled set". */
-  const [modelSelection, setModelSelection] = React.useState<string[] | null>(null);
+  const modelSelection = controlledSelection ?? null;
+  // A new pick in the header clears a stale "pick a model" error.
+  const [seenSelection, setSeenSelection] = React.useState(modelSelection);
+  if (seenSelection !== modelSelection) {
+    setSeenSelection(modelSelection);
+    setError(undefined);
+  }
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
   /** Escape hides the slash-command hint until the text changes. */
   const [hintDismissed, setHintDismissed] = React.useState(false);
@@ -117,25 +176,13 @@ export function Composer({
   );
   // A deleted model (or one of a deleted provider) can never be picked again;
   // the chat keeps its history but the model leaves every selection.
-  const usableModels = session.models.filter(
-    (attached) => attached.model?.effective_status !== "deleted",
-  );
+  const usableModels = usableSessionModels(session);
   const enabled = usableModels.filter((model) => model.is_enabled);
   // The per-message pick was deleted since: never swap in another model
   // silently - the user chooses again.
   const overrideGone =
     modelSelection !== null &&
     modelSelection.some((id) => !usableModels.some((m) => m.model_id === id));
-  const enabledIds = React.useMemo(() => enabled.map((m) => m.model_id), [enabled]);
-  const modelOptions = React.useMemo(
-    () =>
-      usableModels.map((attached) => ({
-        id: attached.model_id,
-        label: attached.model?.display_name?.trim() || attached.model?.name || "Model",
-        note: attached.is_enabled ? undefined : "(disabled)",
-      })),
-    [usableModels],
-  );
   const attachments = useComposerAttachments(session.id);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const [dragOver, setDragOver] = React.useState(false);
@@ -200,7 +247,7 @@ export function Composer({
       onSubmit={send}
       aria-label="Message composer"
       className={cn(
-        "space-y-2 border-t border-border pt-3",
+        "space-y-2 border-t border-border pt-2",
         dragOver && "rounded-md outline-2 outline-dashed outline-primary outline-offset-4",
       )}
       onDragOver={(event) => {
@@ -280,12 +327,16 @@ export function Composer({
 
       <SlashCommandHint commands={slashCommands} onPick={pickCommand} />
 
-      <Textarea
+      {error ? (
+        <p role="alert" className="text-xs text-destructive">
+          {error}
+        </p>
+      ) : null}
+
+      <ChatInputRow
         ref={textareaRef}
         value={content}
         onChange={(event) => updateContent(event.target.value)}
-        rows={2}
-        maxRows={8}
         placeholder={
           enabled.length > 0
             ? `Ask ${enabled.length} model${enabled.length === 1 ? "" : "s"}…`
@@ -319,93 +370,58 @@ export function Composer({
             send();
           }
         }}
-      />
-
-      {error ? (
-        <p role="alert" className="text-xs text-destructive">
-          {error}
-        </p>
-      ) : null}
-
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <ModelMultiSelect
-            options={modelOptions}
-            allIds={enabledIds}
-            // A deleted pick never silently swaps: show "none" so the user re-picks.
-            value={overrideGone ? [] : modelSelection}
-            onChange={(next) => {
-              setModelSelection(next);
-              setError(undefined);
-            }}
-            allLabel="All enabled models"
-            disabled={usableModels.length === 0}
+        leading={
+          // Attach files lives in this "+" menu (no separate paperclip).
+          <AgentPicker
+            agents={agents.data}
+            isPending={agents.isPending}
+            error={agents.error}
+            onRetry={() => void agents.refetch()}
+            selectedIds={agentIds}
+            onChange={setAgentIds}
+            tools={tools.data}
+            toolsPending={tools.isPending}
+            toolsError={tools.error}
+            onRetryTools={() => void tools.refetch()}
+            selectedToolIds={toolIds}
+            onToolsChange={setToolIds}
+            onAttachFiles={openFileDialog}
+            characters={characters.data}
+            selectedCharacterIds={characterIds}
+            onCharactersChange={setCharacterIds}
+            styleProfiles={styleProfiles.data}
+            selectedStyleProfileId={styleProfileId}
+            onStyleProfileChange={setStyleProfileId}
           />
-
-          {/* Separate from the model selector: tools and agents work WITH the chosen models. */}
-          <div className="flex items-center gap-1.5 border-l border-border pl-2">
+        }
+        trailing={
+          <>
+            {streaming ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={stopGeneration}
+                loading={stopping}
+                title="Stop every model answering in this chat"
+              >
+                <Square aria-hidden />
+                Stop
+              </Button>
+            ) : null}
             <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              className="h-8 w-8"
-              aria-label="Attach files"
-              title="Attach files"
-              onClick={openFileDialog}
-              disabled={busy}
-            >
-              <Paperclip aria-hidden />
-            </Button>
-            <AgentPicker
-              agents={agents.data}
-              isPending={agents.isPending}
-              error={agents.error}
-              onRetry={() => void agents.refetch()}
-              selectedIds={agentIds}
-              onChange={setAgentIds}
-              tools={tools.data}
-              toolsPending={tools.isPending}
-              toolsError={tools.error}
-              onRetryTools={() => void tools.refetch()}
-              selectedToolIds={toolIds}
-              onToolsChange={setToolIds}
-              onAttachFiles={openFileDialog}
-              characters={characters.data}
-              selectedCharacterIds={characterIds}
-              onCharactersChange={setCharacterIds}
-              styleProfiles={styleProfiles.data}
-              selectedStyleProfileId={styleProfileId}
-              onStyleProfileChange={setStyleProfileId}
-            />
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {streaming ? (
-            <Button
-              type="button"
-              variant="ghost"
+              type="submit"
               size="sm"
-              onClick={stopGeneration}
-              loading={stopping}
-              title="Stop every model answering in this chat"
+              loading={busy}
+              disabled={!content.trim() || attachments.isUploading}
+              title={attachments.isUploading ? "Waiting for uploads to finish" : undefined}
             >
-              <Square aria-hidden />
-              Stop
+              <Send aria-hidden />
+              Send
             </Button>
-          ) : null}
-          <Button
-            type="submit"
-            size="sm"
-            loading={busy}
-            disabled={!content.trim() || attachments.isUploading}
-            title={attachments.isUploading ? "Waiting for uploads to finish" : undefined}
-          >
-            <Send aria-hidden />
-            Send
-          </Button>
-        </div>
-      </div>
+          </>
+        }
+      />
     </form>
   );
 }

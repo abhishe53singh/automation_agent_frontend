@@ -29,7 +29,8 @@ export interface UpstreamRequest {
   /** Send a form-urlencoded body — the backend's /auth/login expects that. */
   form?: Record<string, string>;
   headers?: Record<string, string>;
-  query?: Record<string, string | number | boolean | null | undefined>;
+  /** An array value repeats the key (`?ids=a&ids=b`), e.g. FastAPI list params. */
+  query?: Record<string, string | number | boolean | readonly string[] | null | undefined>;
   /** Skip the Authorization header (public upstream routes). */
   anonymous?: boolean;
   timeoutMs?: number;
@@ -55,6 +56,10 @@ function buildQuery(query: UpstreamRequest["query"]): string {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {
     if (value === null || value === undefined || value === "") continue;
+    if (Array.isArray(value)) {
+      for (const item of value) params.append(key, item);
+      continue;
+    }
     params.set(key, String(value));
   }
   const qs = params.toString();
@@ -218,7 +223,7 @@ export async function callUpstream<T = unknown>(
     return assertOk<T>(request, await safeFetch(request, url, null));
   }
 
-  // No access cookie (it lapses after ~30 min): the refresh cookie renews it.
+  // No access cookie (cleared or browser-expired): the refresh cookie renews it.
   let accessToken = (await readCookie(ACCESS_COOKIE)) ?? (await refreshSession());
 
   let response = await safeFetch(request, url, accessToken);

@@ -4,7 +4,17 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { authKeys } from "@/modules/auth/api";
 
-import { getMe, getSession, updateMe, updateUserStatus, userKeys, type ModelSource } from "./api";
+import {
+  getMe,
+  getSession,
+  removeAvatar,
+  updateMe,
+  updateUserStatus,
+  uploadAvatar,
+  userKeys,
+  type ModelSource,
+  type SurfaceColorsInput,
+} from "./api";
 import type { User } from "@/modules/auth/schemas";
 
 /** Users module hooks (.agent/phase_2.txt item 17). */
@@ -43,6 +53,29 @@ export function useUpdateModelSource() {
       void queryClient.invalidateQueries({ queryKey: userKeys.session });
       void queryClient.invalidateQueries({ queryKey: ["llm"] });
       void queryClient.invalidateQueries({ queryKey: ["chat"] });
+    },
+  });
+}
+
+/** Save the account's custom page/card colors (null = stock colors). */
+export function useUpdateSurfaceColors() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (colors: SurfaceColorsInput | null) => updateMe({ surface_colors: colors }),
+    onSuccess: (updated: User) => {
+      queryClient.setQueryData(userKeys.me, updated);
+    },
+  });
+}
+
+/** Upload or remove the profile picture; the sidebar and profile refresh. */
+export function useUpdateAvatar() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (file: File | null) => (file ? uploadAvatar(file) : removeAvatar()),
+    onSuccess: (updated: User) => {
+      queryClient.setQueryData(userKeys.me, updated);
+      void queryClient.invalidateQueries({ queryKey: userKeys.session });
     },
   });
 }

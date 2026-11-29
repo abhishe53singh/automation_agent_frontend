@@ -11,10 +11,13 @@ async function handleProxy(request: NextRequest, { params }: RouteParams) {
     const { slug } = await params;
     const path = `/${slug.join("/")}`;
     const searchParams = request.nextUrl.searchParams;
-    const query: Record<string, string> = {};
-    searchParams.forEach((val, key) => {
-      query[key] = val;
-    });
+    // Keep repeated keys (e.g. campaign_ids=a&campaign_ids=b) as a list;
+    // a plain object would keep only the last value.
+    const query: Record<string, string | string[]> = {};
+    for (const key of new Set(searchParams.keys())) {
+      const values = searchParams.getAll(key);
+      query[key] = values.length > 1 ? values : values[0];
+    }
 
     const method = request.method as "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
     let body: unknown = undefined;

@@ -3,7 +3,6 @@
 import { use, useState } from "react";
 import { Inbox, RefreshCw, CheckCheck, Search } from "lucide-react";
 import { Button } from "@/shared/ui/Button";
-import { Card } from "@/shared/ui/Card";
 import { Input } from "@/shared/ui/Input";
 import { Skeleton } from "@/shared/ui/Skeleton";
 import { EmptyState } from "@/shared/ui/EmptyState";
@@ -26,7 +25,7 @@ export default function CampaignInboxSubTabPage({ params, searchParams }: PagePr
   const [search, setSearch] = useState("");
 
   // One row per lead: the conversation's last message, theirs or ours.
-  const { data: messages, isLoading, refetch } = useInboxMessages({
+  const { data: messages, isLoading, isPlaceholderData, refetch } = useInboxMessages({
     campaign_id: id,
     search: search || undefined,
     group: "conversation",
@@ -39,12 +38,18 @@ export default function CampaignInboxSubTabPage({ params, searchParams }: PagePr
   const leadMessage = leadId ? messages?.find((m) => m.lead_id === leadId) ?? null : null;
   const leadHasNoReplies = Boolean(leadId && messages && !leadMessage);
 
+  const searching = search.trim().length > 0;
+
   const activeMessage =
     selectedMessage || leadMessage || (messages && messages.length > 0 ? messages[0] : null);
 
+  // Desktop: exactly fill the window so neither the page nor a second level
+  // scrolls; only the list and the thread do. 8rem = shell padding (24 top +
+  // 24 bottom) + campaign bar (56) + campaign content top padding (24); -mb-6
+  // cancels the content's bottom padding so the frame uses that space too.
   return (
-    <div className="space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="flex flex-col gap-4 lg:-mb-6 lg:h-[calc(100dvh-8rem)]">
+      <div className="flex shrink-0 flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold tracking-tight text-foreground">
             Campaign Inbox
@@ -79,32 +84,32 @@ export default function CampaignInboxSubTabPage({ params, searchParams }: PagePr
       </div>
 
       {leadHasNoReplies && (
-        <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-600 dark:text-amber-400">
+        <div className="shrink-0 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-600 dark:text-amber-400">
           This lead hasn&apos;t replied yet, so there&apos;s no conversation to continue. Showing the latest campaign replies instead.
         </div>
       )}
 
       {isLoading ? (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-[650px]">
-          <div className="lg:col-span-5 space-y-3">
+        <div className="grid h-[650px] grid-cols-1 gap-4 lg:h-auto lg:min-h-0 lg:flex-1 lg:grid-cols-[22rem_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
+          <div className="space-y-3">
             <Skeleton className="h-10 w-full" />
             <Skeleton className="h-24 w-full" />
             <Skeleton className="h-24 w-full" />
           </div>
-          <div className="lg:col-span-7">
+          <div>
             <Skeleton className="h-full w-full" />
           </div>
         </div>
-      ) : !messages || messages.length === 0 ? (
+      ) : !searching && (!messages || messages.length === 0) ? (
         <EmptyState
           icon={<Inbox className="h-10 w-10 text-muted-foreground" />}
           title="No replies for this campaign"
           description="Responses from leads in this campaign will automatically show up here."
         />
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-[650px] border border-border rounded-xl overflow-hidden bg-card">
+        <div className="grid h-[650px] grid-cols-1 overflow-hidden rounded-xl border border-border bg-card lg:h-auto lg:min-h-0 lg:flex-1 lg:grid-cols-[22rem_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
           {/* Left panel: Message List */}
-          <div className="lg:col-span-5 border-r border-border flex flex-col h-full">
+          <div className="min-w-0 border-r border-border flex flex-col h-full">
             <div className="p-3 border-b border-border bg-muted/20">
               <div className="relative">
                 <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
@@ -116,17 +121,32 @@ export default function CampaignInboxSubTabPage({ params, searchParams }: PagePr
                 />
               </div>
             </div>
-            <div className="flex-1 overflow-y-auto">
-              <InboxList
-                messages={messages}
-                selectedId={activeMessage?.id ?? null}
-                onSelect={(msg) => setSelectedMessage(msg)}
-              />
+            <div
+              className={`flex-1 overflow-y-auto transition-opacity ${isPlaceholderData ? "opacity-60" : ""}`}
+            >
+              {messages && messages.length > 0 ? (
+                <InboxList
+                  messages={messages}
+                  selectedId={activeMessage?.id ?? null}
+                  onSelect={(msg) => setSelectedMessage(msg)}
+                />
+              ) : (
+                <div className="px-4 py-10 text-center text-sm text-muted-foreground">
+                  <p>No conversations match &ldquo;{search.trim()}&rdquo;.</p>
+                  <button
+                    type="button"
+                    onClick={() => setSearch("")}
+                    className="mt-2 text-primary hover:underline"
+                  >
+                    Clear search
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 
           {/* Right panel: Message Detail View + Quick Reply */}
-          <div className="lg:col-span-7 flex flex-col h-full overflow-hidden bg-background">
+          <div className="min-w-0 flex flex-col h-full overflow-hidden bg-background lg:pl-3">
             {activeMessage ? (
               <InboxMessage
                 key={activeMessage.id}

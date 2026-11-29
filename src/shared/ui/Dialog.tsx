@@ -5,6 +5,13 @@ import * as React from "react";
 
 import { cn } from "@/shared/lib/cn";
 
+/**
+ * Smooth inner scrolling: an OPAQUE scroller (bg-card) lets Chrome scroll it on
+ * the compositor instead of repainting every frame; thin themed scrollbar.
+ */
+const DIALOG_SCROLL =
+  "overflow-y-auto overscroll-contain bg-card [contain:paint] [scrollbar-width:thin] [scrollbar-color:var(--color-border)_transparent]";
+
 export interface DialogProps {
   open: boolean;
   onClose?: () => void;
@@ -13,6 +20,8 @@ export interface DialogProps {
   description?: string;
   children?: React.ReactNode;
   footer?: React.ReactNode;
+  /** Extra controls in the title row, just left of the close (X) button. */
+  headerActions?: React.ReactNode;
   className?: string;
 }
 
@@ -27,6 +36,7 @@ export function Dialog({
   description,
   children,
   footer,
+  headerActions,
   className,
 }: DialogProps) {
   const panelRef = React.useRef<HTMLDivElement>(null);
@@ -61,9 +71,14 @@ export function Dialog({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 sm:items-center">
+    // The panel never exceeds the viewport and scrolls INSIDE itself: a tall
+    // dialog in a scrolling overlay got its top clipped by flex centering, and
+    // scrolling the overlay repainted the full-screen backdrop blur every frame.
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div
-        className="fixed inset-0 bg-background/80 backdrop-blur-sm"
+        // Opaque overlay, no backdrop-filter: a full-screen blur is recomposited
+        // on every scroll frame inside the dialog and made scrolling stutter.
+        className="fixed inset-0 bg-background/90"
         aria-hidden
         onClick={handleClose}
       />
@@ -74,28 +89,36 @@ export function Dialog({
         aria-label={title || "Dialog"}
         tabIndex={-1}
         className={cn(
-          "relative z-10 w-full max-w-lg rounded-lg border border-border bg-card p-6 shadow-lg",
+          "relative z-10 max-h-[calc(100dvh-2rem)] w-full max-w-lg rounded-lg border border-border bg-card p-6 shadow-lg",
+          title ? "flex flex-col" : DIALOG_SCROLL,
           className,
         )}
       >
         {title ? (
           <>
-            <div className="flex items-start justify-between gap-4">
+            <div className="flex shrink-0 items-start justify-between gap-4">
               <div className="space-y-1">
                 <h2 className="text-base font-semibold text-foreground">{title}</h2>
                 {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
               </div>
-              <button
-                type="button"
-                onClick={handleClose}
-                aria-label="Close dialog"
-                className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-accent-foreground"
-              >
-                <X className="size-4" />
-              </button>
+              <div className="flex shrink-0 items-center gap-2">
+                {headerActions}
+                <button
+                  type="button"
+                  onClick={handleClose}
+                  aria-label="Close dialog"
+                  className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+                >
+                  <X className="size-4" />
+                </button>
+              </div>
             </div>
-            {children ? <div className="mt-4 space-y-4">{children}</div> : null}
-            {footer ? <div className="mt-6 flex justify-end gap-2">{footer}</div> : null}
+            {children ? (
+              <div className={cn("-mx-1 mt-4 min-h-0 flex-1 space-y-4 px-1 pb-1", DIALOG_SCROLL)}>
+                {children}
+              </div>
+            ) : null}
+            {footer ? <div className="mt-6 flex shrink-0 justify-end gap-2">{footer}</div> : null}
           </>
         ) : (
           <>

@@ -12,6 +12,7 @@ import { Input } from "@/shared/ui/Input";
 import { Textarea } from "@/shared/ui/Textarea";
 
 import type { EmailInboxMessageOut, EmailThreadItem } from "../schemas";
+import { CopyableAddressList, CopyableEmail } from "./CopyableEmail";
 import { useDraftInboxReply, useInboxThread, useSendInboxReply, useUpdateInboxMessage } from "../hooks";
 import { REPLY_ATTACHMENT_MAX_BYTES, REPLY_ATTACHMENT_MAX_FILES } from "../api";
 
@@ -274,27 +275,15 @@ export function InboxMessage({ message, onReplySuccess }: InboxMessageProps) {
 // Thread view
 // ---------------------------------------------------------------------------
 
+// Every message uses the same card surface; only the small avatar and the
+// label badge tell who wrote it (a tinted card per kind made the thread a
+// patchwork of greens, blues and whites).
+const MESSAGE_CARD = "border-border bg-card";
 const KIND_STYLE: Record<EmailThreadItem["kind"], { label: string; card: string; avatar: string }> = {
-  cold: {
-    label: "Cold email",
-    card: "border-border/60 bg-card/60",
-    avatar: "bg-muted text-muted-foreground",
-  },
-  followup: {
-    label: "Follow-up",
-    card: "border-border/60 bg-card/60",
-    avatar: "bg-muted text-muted-foreground",
-  },
-  inbound: {
-    label: "Lead",
-    card: "border-emerald-500/30 bg-emerald-500/5",
-    avatar: "bg-emerald-500/20 text-emerald-500",
-  },
-  outbound: {
-    label: "You",
-    card: "border-primary/40 bg-primary/5",
-    avatar: "bg-primary/20 text-primary",
-  },
+  cold: { label: "Cold email", card: MESSAGE_CARD, avatar: "bg-muted text-muted-foreground" },
+  followup: { label: "Follow-up", card: MESSAGE_CARD, avatar: "bg-muted text-muted-foreground" },
+  inbound: { label: "Lead", card: MESSAGE_CARD, avatar: "bg-success/15 text-success" },
+  outbound: { label: "You", card: MESSAGE_CARD, avatar: "bg-primary/15 text-primary" },
 };
 
 /** "Name <a@b.com>" -> "Name"; bare address is returned as-is. */
@@ -412,14 +401,26 @@ function ThreadCard({ item, highlighted }: { item: EmailThreadItem; highlighted:
             <dl className="mt-2 grid grid-cols-[3.5rem_1fr] gap-x-2 gap-y-0.5 text-[11px] rounded-md bg-background/50 p-2">
               <dt className="text-muted-foreground">From</dt>
               <dd className="text-foreground break-all">
-                {item.from_name ? `${item.from_name} <${item.from_email}>` : item.from_email}
+                {item.from_name ? (
+                  <>
+                    {item.from_name} &lt;
+                    <CopyableEmail email={item.from_email} />
+                    &gt;
+                  </>
+                ) : (
+                  <CopyableEmail email={item.from_email} />
+                )}
               </dd>
               <dt className="text-muted-foreground">To</dt>
-              <dd className="text-foreground break-all">{item.to.join(", ") || "—"}</dd>
+              <dd className="text-foreground break-all">
+                <CopyableAddressList values={item.to} />
+              </dd>
               {item.cc.length > 0 && (
                 <>
                   <dt className="text-muted-foreground">Cc</dt>
-                  <dd className="text-foreground break-all">{item.cc.join(", ")}</dd>
+                  <dd className="text-foreground break-all">
+                    <CopyableAddressList values={item.cc} />
+                  </dd>
                 </>
               )}
               <dt className="text-muted-foreground">Date</dt>
@@ -435,10 +436,11 @@ function ThreadCard({ item, highlighted }: { item: EmailThreadItem; highlighted:
       <div className="mt-3 pl-11">
         {item.body_html ? (
           // Sent HTML carries its own inline colours (dark text for white email
-          // backgrounds), so show it on white paper like an email client does;
-          // inverting it for dark mode made styled emails unreadable.
+          // backgrounds). Light mode: it reads fine straight on the card, so no
+          // extra white box. Dark mode: show it on white paper like an email
+          // client does (inverting it made styled emails unreadable).
           <div
-            className="prose prose-sm max-w-none rounded-md bg-white p-3 text-[#1f2937] [&_a]:text-[#2563eb]"
+            className="prose prose-sm max-w-none rounded-md text-[#1f2937] [&_a]:text-[#2563eb] dark:bg-white dark:p-3"
             dangerouslySetInnerHTML={{ __html: item.body_html }}
           />
         ) : (

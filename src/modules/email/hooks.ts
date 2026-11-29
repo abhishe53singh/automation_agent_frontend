@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
   emailKeys,
@@ -698,6 +698,9 @@ export function useInboxMessages(params?: {
     queryKey: emailKeys.inbox.list(params),
     queryFn: ({ signal }) => listInboxMessages(params, signal),
     refetchInterval: 10000,
+    // Keep the current list on screen while a new search/filter loads, so the
+    // page never drops back to its loading skeleton (and the search box keeps focus).
+    placeholderData: keepPreviousData,
   });
 }
 

@@ -22,7 +22,9 @@ export async function GET(): Promise<NextResponse> {
 /**
  * PATCH /api/users/me — the caller's own settings. Only the known fields are
  * forwarded: `model_source` ("platform" | "personal") and
- * `last_n_chat_messages` (1-100, or null for the default).
+ * `last_n_chat_messages` (1-100, or null for the default) and
+ * `surface_colors` ({light_bg, light_card, dark_bg, dark_card}: #rrggbb or
+ * null each; null as a whole restores the stock colors).
  */
 export async function PATCH(request: Request): Promise<NextResponse> {
   try {
@@ -38,6 +40,9 @@ export async function PATCH(request: Request): Promise<NextResponse> {
     if ("last_n_chat_messages" in body) {
       forward.last_n_chat_messages = body.last_n_chat_messages;
     }
+    if ("surface_colors" in body) {
+      forward.surface_colors = parseSurfaceColors(body.surface_colors);
+    }
     if (Object.keys(forward).length === 0) throw badRequest("Nothing to update.");
 
     const { data } = await callUpstream<unknown>({
@@ -49,4 +54,24 @@ export async function PATCH(request: Request): Promise<NextResponse> {
   } catch (error) {
     return toErrorResponse(error);
   }
+}
+
+const SURFACE_KEYS = ["light_bg", "light_card", "dark_bg", "dark_card"] as const;
+
+function parseSurfaceColors(value: unknown): Record<string, string | null> | null {
+  if (value === null) return null;
+  if (typeof value !== "object" || Array.isArray(value)) {
+    throw badRequest("`surface_colors` must be an object or null.");
+  }
+  const out: Record<string, string | null> = {};
+  for (const [key, color] of Object.entries(value as Record<string, unknown>)) {
+    if (!(SURFACE_KEYS as readonly string[]).includes(key)) {
+      throw badRequest(`Unknown surface color \`${key}\`.`);
+    }
+    if (color !== null && !(typeof color === "string" && /^#[0-9a-fA-F]{6}$/.test(color))) {
+      throw badRequest(`\`${key}\` must be a #rrggbb hex color or null.`);
+    }
+    out[key] = color as string | null;
+  }
+  return out;
 }

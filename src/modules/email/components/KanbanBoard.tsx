@@ -45,9 +45,9 @@ export function KanbanBoard({ campaignId, kanbanData }: KanbanBoardProps) {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="flex h-full min-h-0 flex-col gap-4">
       {/* Header controls */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+      <div className="flex shrink-0 flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <div className="relative flex-1 max-w-xs">
           <Input
             value={search}
@@ -71,7 +71,7 @@ export function KanbanBoard({ campaignId, kanbanData }: KanbanBoardProps) {
       </div>
 
       {/* Horizontal scrolling board */}
-      <div className="flex gap-4 overflow-x-auto pb-4 pt-1 scrollbar-thin">
+      <div className="flex min-h-0 flex-1 gap-4 overflow-x-auto pb-4 pt-1 scrollbar-thin">
         {STAGES_CONFIG.map((col, idx) => {
           const cards: KanbanLeadCard[] = (stages[col.key] || []).filter(
             (c) =>
@@ -84,7 +84,7 @@ export function KanbanBoard({ campaignId, kanbanData }: KanbanBoardProps) {
           return (
             <div
               key={col.key}
-              className="flex-shrink-0 w-72 rounded-xl border border-border bg-card/60 p-3 flex flex-col min-h-[540px]"
+              className="flex-shrink-0 w-72 rounded-xl border border-border bg-card/60 p-3 flex flex-col min-h-[540px] lg:min-h-0"
             >
               {/* Column Header */}
               <div className="flex items-center justify-between pb-3 border-b border-border/40">
@@ -97,7 +97,7 @@ export function KanbanBoard({ campaignId, kanbanData }: KanbanBoardProps) {
               </div>
 
               {/* Cards List */}
-              <div className="flex-1 space-y-2.5 py-3 overflow-y-auto max-h-[600px] scrollbar-thin">
+              <div className="min-h-0 flex-1 space-y-2.5 py-3 overflow-y-auto max-h-[600px] lg:max-h-none scrollbar-thin">
                 {cards.length === 0 ? (
                   <div className="flex items-center justify-center h-32 border border-dashed border-border/40 rounded-lg text-center p-3">
                     <span className="text-[11px] text-muted-foreground/60">

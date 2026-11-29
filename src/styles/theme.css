@@ -52,6 +52,20 @@
   --neutral-800: oklch(0.279 0.012 254);
   --neutral-900: oklch(0.208 0.011 254);
   --neutral-950: oklch(0.145 0.01 254);
+
+  /* ★ LIGHT-THEME SURFACES — the two knobs for the light look (dark mode
+     does not use them). Page = light cream background; cards = a slightly
+     deeper cream so they stand apart. Set both to var(--neutral-0) for white. */
+  --surface-page: oklch(0.99 0.007 85);
+  --surface-cream: oklch(0.972 0.018 85);
+
+  /* Default page/card surfaces per mode. Settings → Preferences → Appearance
+     lets a user override them; their picks arrive as --user-* variables set
+     inline on <html> (src/shared/lib/surfaceColors.ts) and win over these. */
+  --default-light-bg: var(--surface-page);
+  --default-light-card: var(--surface-cream);
+  --default-dark-bg: var(--neutral-950);
+  --default-dark-card: var(--neutral-900);
   /* semantic hues — status colors for badges, toasts and charts */
   --success-300: oklch(0.84 0.15 155);
   --success-500: oklch(0.7 0.17 155);
@@ -88,10 +102,10 @@
    --------------------------------------------------------------------------- */
 
 :root {
-  --background: var(--neutral-50);
+  --background: var(--user-light-bg, var(--default-light-bg)); /* edit --surface-page above */
   --foreground: var(--neutral-900);
 
-  --card: var(--neutral-0);
+  --card: var(--user-light-card, var(--default-light-card)); /* edit --surface-cream above */
   --card-foreground: var(--neutral-900);
 
   --popover: var(--neutral-0);
@@ -112,8 +126,9 @@
   --destructive: var(--danger-700);
   --destructive-foreground: var(--neutral-0);
 
-  --border: var(--neutral-200);
-  --input: var(--neutral-300);
+  /* One step darker than the cream surfaces need, so borders stay visible. */
+  --border: var(--neutral-300);
+  --input: var(--neutral-400);
   --ring: var(--brand-500);
 
   --success: var(--success-700);
@@ -144,10 +159,10 @@
    --------------------------------------------------------------------------- */
 
 .dark {
-  --background: var(--neutral-950);
+  --background: var(--user-dark-bg, var(--default-dark-bg));
   --foreground: var(--neutral-100);
 
-  --card: var(--neutral-900);
+  --card: var(--user-dark-card, var(--default-dark-card));
   --card-foreground: var(--neutral-100);
 
   --popover: var(--neutral-900);

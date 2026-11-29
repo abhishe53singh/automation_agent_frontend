@@ -1,6 +1,10 @@
 "use client";
 
-import { AlertCircle, CheckCircle2, Mail, Reply } from "lucide-react";
+import Link from "next/link";
+import type { Route } from "next";
+import { AlertCircle, CheckCircle2, Inbox, Mail, Reply } from "lucide-react";
+
+import { Button } from "@/shared/ui/Button";
 
 import { Dialog } from "@/shared/ui/Dialog";
 import { Skeleton } from "@/shared/ui/Skeleton";
@@ -16,11 +20,14 @@ export function LeadSentEmailsDialog({
   campaignId,
   sendId,
   leadLabel,
+  leadId,
   onClose,
 }: {
   campaignId: string;
   sendId: string | null;
   leadLabel?: string | null;
+  /** When set, a "View in inbox" button opens this lead's conversation. */
+  leadId?: string | null;
   onClose: () => void;
 }) {
   const { data: emails, isLoading, isError } = useSentEmailsForLead(campaignId, sendId);
@@ -32,6 +39,20 @@ export function LeadSentEmailsDialog({
       title={leadLabel ? `Emails sent to ${leadLabel}` : "Emails sent"}
       description="Every email of this campaign's sequence that went to this lead, in order."
       className="max-w-3xl"
+      headerActions={
+        leadId ? (
+          <Button asChild variant="outline" size="sm">
+            <Link
+              href={
+                `/tools/email/campaigns/${encodeURIComponent(campaignId)}/inbox?lead=${encodeURIComponent(leadId)}` as Route
+              }
+            >
+              <Inbox aria-hidden />
+              View in inbox
+            </Link>
+          </Button>
+        ) : null
+      }
     >
       <div className="max-h-[70vh] space-y-4 overflow-y-auto pr-1">
         {isLoading ? (
